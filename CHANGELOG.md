@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **unit-builder**, **fixer** (+17 % and +26 %, the brief format they now read), **doc-reader**, **researcher**: write their full output to `.ck-oneshot/` and reply with one line.
 - **spec-checker**: returns only `PARTIAL`, `MISSING`, `STUB` and `DIFF` lines plus the summary. `MET` and `MATCH` lines are only counted.
 - **shot-wave** workflow: returns unit statuses, never the verdicts.
+- Verified live on the 5-unit playground fixture: 15/15 requirements met, verify and boot green. Compared with the same fixture on 1.3.0, the orchestrator wrote half the output tokens (23K instead of 46K) and peaked at 63K context instead of 76K. The saving grows with each unit, retry and fix round.
 
 ### Added
 - **blueprinter** agent: merges the digests, settles the stack, writes the architecture doc, the units, the tiers, the contracts list and the design map, and returns only the gate block. It inherits the session's model. `Adjust` answers go back to the same agent.
