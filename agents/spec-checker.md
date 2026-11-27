@@ -1,6 +1,6 @@
 ---
 name: spec-checker
-description: Use when ck-oneshot:shot has finished building and verifying a project and needs every requirement ID from the document digest traced to the code that implements it — file and line, or missing, or stubbed — or the UI units compared with the Claude Design cards they port, on a read-only pass before the last fix round.
+description: Use when ck-oneshot:shot or ck-oneshot:issues has finished building and verifying and needs every requirement ID from the document digest traced to the code that implements it — file and line, or missing, or stubbed — or the UI units compared with the Claude Design cards they port, on a read-only pass before the last fix round.
 tools: Read, Grep, Glob, REPL
 model: haiku
 effort: low
