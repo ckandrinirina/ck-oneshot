@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-11-27
+
+### Added
+- **shot**: builds from a Claude Design project. A claude.ai/design link in the arguments or in any source document is found by `ck-shot design` and cached read-only into `docs/design-system/` (ck-code-lite's format, a system and a design may pair) before the blueprint; a cache already there is used as it is. The blueprint maps each UI unit to its cards (`.ck-oneshot/design-map`), the foundation writes the tokens and the shared layout, builders port their cards under ck-code-lite's fidelity rules, and a card review in the final spec check sends differences to the fixers. The hand-over writes `Claude Design: linked`, so ck-code-lite's pixel loop runs on the same cache. A link that cannot be cached is asked at the gate; `--yes` stops instead of building without it.
+- **ck-shot**: `design` — cached, link, figma or none; `status` names a cached design.
+
+### Changed
+- **spec-checker**: also compares UI units with the cards they port (`DESIGN` lines); its file grew from 1.8 to 2.8 KB for it.
+
 ## [1.1.0] — 2026-11-27
 
 ### Added
