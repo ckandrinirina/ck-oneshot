@@ -20,6 +20,9 @@ fixing their own files at the same time, so you stay inside yours.
 - The contract file paths and `## Stack`
 - One **check command** you may run, narrowed to your files when the tool allows it
   (`npx tsc --noEmit -p .`, `npx eslint <files>`, `cargo check`, `python -m py_compile <files>`)
+- A UI unit of a run with a Claude Design project: the `Design:` and `Cards:` lines, the
+  builder-contract path, and any `DESIGN` lines (a difference between a card and the code) —
+  fix those by porting the card under the contract's § Design, never by restyling from memory
 
 ## Procedure
 

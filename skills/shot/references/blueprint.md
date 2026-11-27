@@ -68,6 +68,7 @@ All under `.ck-oneshot/` (gitignored by wave 0, removed by the hand-over):
 | `areas/<area>.md` | Phase 3 | area docs, one per large layer |
 | `PLAN.md` | Phase 3 | the units, through `ck-shot plan` |
 | `models` | Phase 3 | the model tier per unit |
+| `design-map` | Phase 3 | with a design: the cards each UI unit ports ([design.md](design.md)) |
 | `approved` | Phase 4 | the gate's answer and the engine |
 | `engine` | Phase 4 | `agents`, `workflow` or `team` |
 | `wave0` | Phase 5 | the foundation commit |

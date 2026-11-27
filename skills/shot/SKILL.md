@@ -1,9 +1,9 @@
 ---
 name: shot
-description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc or a short idea — fast, with many parallel subagents and no test-first ceremony, ending in a project that builds, lints and boots and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes, --workflow or --team.
-argument-hint: "[docs… | idea] [--yes] [--workflow] [--team]"
+description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc, a Claude Design link or a short idea — fast, with many parallel subagents and no test-first ceremony, ending in a project that builds, lints and boots and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes, --workflow or --team.
+argument-hint: "[docs… | idea] [claude.ai/design URL] [--yes] [--workflow] [--team]"
 effort: high
-allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(npm view*) Bash(pip index*) Bash(cargo search*) Bash(go list*) Bash(gem search*) Bash(npx -y ctx7*) Bash(printenv*) Bash(ls*) Bash(mkdir*)
+allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(npm view*) Bash(pip index*) Bash(cargo search*) Bash(go list*) Bash(gem search*) Bash(npx -y ctx7*) Bash(printenv*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync
 ---
 
 # Shot — One Run From Documents to a Working Project
@@ -57,6 +57,11 @@ one question and stop.
 `mkdir -p .ck-oneshot` and write the paths to `.ck-oneshot/sources`. Announce: `Sources: N
 documents (<names>).`
 
+**Design** — `ck-shot design <every claude.ai/design and figma.com URL in $ARGUMENTS, each quoted>`.
+`DESIGN: link …` → `Read` [design.md](references/design.md) and cache it now (§ Link), before
+the digest; `DESIGN: cached` → use it as it is; a link that cannot be cached is a gap for the
+gate (§ When it cannot be cached). `DESIGN: figma` or `none` → no design; go on.
+
 ## PHASE 2: DIGEST
 
 **Fan-out: one `ck-oneshot:doc-reader` per document in one message** when there are ≥ 3
@@ -68,6 +73,8 @@ skip it when the docs name no stack; it then runs after the stack is chosen in P
 
 Merge the digests into `.ck-oneshot/digest.md`: requirements (keep the IDs), entities,
 interfaces, constraints, then **gaps and contradictions**, deduplicated across documents.
+With a design, add `## Design`: its screens and components from `docs/design-system/index.md`,
+each screen matched to the requirement IDs it serves, and the screens no document mentions.
 
 ## PHASE 3: BLUEPRINT
 
@@ -82,14 +89,15 @@ interfaces, constraints, then **gaps and contradictions**, deduplicated across d
 3. Write the units: `ck-shot plan init "<project name>"`, then sections on stdin to
    `ck-shot plan add` (IDs from `ck-shot plan next-id`). T-01 is the foundation.
 4. `ck-shot owners` until `OK`. `ck-shot plan check` must print `OK`.
-5. Write `.ck-oneshot/models` (one tier per unit, with the reason).
+5. Write `.ck-oneshot/models` (one tier per unit, with the reason). With a design, write
+   `.ck-oneshot/design-map` and the `## Design` line ([design.md § Blueprint](references/design.md#blueprint-and-the-design-map)).
 6. `ck-shot plan waves --all` — the wave picture for the gate (8 wide; `--width 16` before
    `waves` with the workflow engine).
 
 ## PHASE 4: THE GATE — the only question of the run
 
-Print the blueprint in one compact block: stack (with versions), units per group with their
-tier, the waves, the contracts list, every assumption, and the gaps you could not settle. Then
+Print the blueprint in one compact block: stack (with versions), the design (name, cards,
+tokens, `⚠️` rows) or `none`, units per group with their tier, the waves, the contracts list, every assumption, and the gaps you could not settle. Then
 **one `AskUserQuestion`** with up to 4 questions: the first is always
 `Build this?` → `Proceed (Recommended)` / `Adjust` / `Cancel`; the others only for gaps that
 change the build (a payment provider, a database the docs disagree on) and, when offered per
@@ -119,6 +127,10 @@ rules:
   names, the test runner and **one** smoke test that passes.
 - Run `ck-shot verify --install` until `VERIFY: PASS` (at most 3 rounds), then
   `ck-shot smoke` when the entry can already boot. Never run a dev server outside `ck-shot smoke`.
+- With a design: the T-01 design work of [design.md § Blueprint](references/design.md#blueprint-and-the-design-map)
+  (tokens, `tokensPath`, fonts, shared layout and components from their cards), under
+  [builder-contract.md § Design](references/builder-contract.md#design) — the prompt gains the
+  cache path and T-01's cards.
 - Return: files written, the stub files created (path → unit), commands confirmed, anything that
   differs from the blueprint.
 
@@ -166,7 +178,9 @@ When the loop ends, write the last SHA to `.ck-oneshot/built`.
    it with the setting it names. `SMOKE: BUSY` (exit 4) is another program on the port: move
    `start:` and `smoke:` (and the app's default port) to a free one yourself, re-run.
 2. **Spec check** — `ck-oneshot:spec-checker` over the digest's requirements (one agent per
-   ~40 requirements, one message) with the unit list. `MISSING`, `PARTIAL` and `STUB` lines go
+   ~40 requirements, one message) with the unit list, plus the design check with a design
+   ([design.md § Design check](references/design.md#design-check-phase-7)). `MISSING`,
+   `PARTIAL`, `STUB` and `DESIGN` lines go
    to their owning unit's fixer in one more round, then `ck-shot verify` and `ck-shot smoke`
    once more.
 3. Commit: `fix: verify and spec-coverage fixes`.
@@ -188,6 +202,8 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 - What was built: groups, units done / left, requirements met / partial / missing.
 - How to run it: install, start, the URL or command.
 - `VERIFY` and `SMOKE` results, and anything still failing with its unit.
+- Design: the project, cards ported, `DESIGN` differences left, `no card` components — and that
+  pixels are checked by `/ck-code-lite:build`. A Figma link: `/ck-code-lite:design <url>`.
 - Assumptions taken (from `## Decisions`) and questions for the user.
 - Untested: every group — no tests were written beyond the smoke test.
 - Next: `/ck-code-lite:start <change>` for adjustments, `/ck-code-lite:build T-NN` to finish a
@@ -202,4 +218,5 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 - Never dispatch `fable`, never set effort above `high`; models come from `.ck-oneshot/models`.
 - Never use worktrees, branches or merges; never push; never open a PR.
 - Never write `tasks/VERSION.md` or `docs/architecture/` — they mark a ck-code project.
+- Never call a `DesignSync` write method; never build silently without a design the user linked.
 - Commits carry no AI attribution.

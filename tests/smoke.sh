@@ -44,6 +44,26 @@ has "greenfield: source is an existing project" "EXISTING — source files: src/
 rm -r src; mkdir tasks && : > tasks/PLAN.md
 has "greenfield: a lite plan is an existing project" "EXISTING — a ck-code or ck-code-lite plan" "$(ck-shot greenfield)"
 
+# ---- design link -----------------------------------------------------------------
+echo "=== design ==="
+U=3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f
+fresh design; mkdir -p .ck-oneshot docs && echo "# Idea" > docs/idea.md && echo docs/idea.md > .ck-oneshot/sources
+eq  "design: no link anywhere is none" "DESIGN: none" "$(ck-shot design)"
+printf '# Idea\n\nDesign: https://claude.ai/design/p/%s.\n' "$U" > docs/idea.md
+eq  "design: a link in a source doc is found, trailing dot dropped" \
+    "DESIGN: link $U — https://claude.ai/design/p/$U (from docs/idea.md)" "$(ck-shot design)"
+printf '# PRD\n\nSee https://claude.ai/design/p/%s\n' "$U" > docs/prd.md; echo docs/prd.md >> .ck-oneshot/sources
+eq  "design: the same link in two docs is one line" "1" "$(ck-shot design | grep -c '^DESIGN: link')"
+eq  "design: a link in the arguments comes first" \
+    "DESIGN: link - — https://claude.ai/design/p/other (from arguments)" "$(ck-shot design "build it https://claude.ai/design/p/other" | head -n 1)"
+printf 'mock: https://www.figma.com/design/AbC123/App?node-id=1-2\n' > docs/figma.md; echo docs/figma.md > .ck-oneshot/sources
+eq  "design: a Figma file is named, not linked" \
+    "DESIGN: figma https://www.figma.com/design/AbC123/App?node-id=1-2 (from docs/figma.md)" "$(ck-shot design)"
+mkdir -p docs/design-system && printf '{\n  "projectId": "%s",\n  "projectName": "Acme UI",\n  "projectType": "system",\n  "cards": [\n    { "path": "a.html", "cached": true },\n    { "path": "b.html", "cached": true }\n  ]\n}\n' "$U" > docs/design-system/manifest.json
+eq  "design: a cached design wins over every link" "DESIGN: cached — Acme UI (system) · 2 cards" "$(ck-shot design "https://claude.ai/design/p/x")"
+has "status: names the cached design" "design: Acme UI" "$(ck-shot status)"
+eq  "greenfield: a design cache is not source" "GREENFIELD" "$(ck-shot greenfield)"
+
 # ---- the run's plan --------------------------------------------------------------
 echo "=== plan ==="
 fresh plan; mkdir .ck-oneshot

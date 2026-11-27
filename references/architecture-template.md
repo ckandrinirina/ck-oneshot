@@ -113,9 +113,10 @@ decision that only one area's code obeys moves to that area's doc at the next sp
 anything the linter already enforces.
 
 **Design** — exactly one line, `Claude Design: linked | pending | none`, mirroring the files
-that carry the state. ck-code-lite's `start` and `design` are its only writers, so **a one-shot
-never writes it**: a design the docs link is read as a source document, and
-`/ck-code-lite:design <url>` links it properly after the hand-over.
+that carry the state. A one-shot writes it only as `linked`, when it cached a Claude Design
+project into `docs/design-system/` ([design.md](../skills/shot/references/design.md)); otherwise
+ck-code-lite's `start` and `design` write it, and a Figma link is linked after the hand-over
+with `/ck-code-lite:design <url>`.
 
 ## Areas
 

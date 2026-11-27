@@ -38,6 +38,8 @@ Stack:
 <## Stack lines with idiom bullets>
 Conventions:
 <## Conventions lines>
+<UI units with a design only — Design: <absolute docs/design-system path> · tokens: <tokensPath>
+Cards: <the unit's line from .ck-oneshot/design-map>>
 Builder rules: <absolute path of builder-contract.md>
 Root: <absolute repository path>
 <Contract changes since wave 0: one line each, only those this unit imports — omit when none>
