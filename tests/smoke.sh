@@ -59,6 +59,11 @@ eq  "design: a link in the arguments comes first" \
 printf 'mock: https://www.figma.com/design/AbC123/App?node-id=1-2\n' > docs/figma.md; echo docs/figma.md > .ck-oneshot/sources
 eq  "design: a Figma file is named, not linked" \
     "DESIGN: figma https://www.figma.com/design/AbC123/App?node-id=1-2 (from docs/figma.md)" "$(ck-shot design)"
+printf 'Design: https://claude.ai/artifact/LFh9uDPS6KcU1NiLZVVZSg\nmock: https://www.figma.com/design/AbC123/App\n' > docs/art.md; echo docs/art.md > .ck-oneshot/sources
+eq  "design: a claude.ai artifact (a moved Claude Design project) is a candidate, Figma ignored" \
+    "DESIGN: artifact LFh9uDPS6KcU1NiLZVVZSg — https://claude.ai/artifact/LFh9uDPS6KcU1NiLZVVZSg (from docs/art.md)" "$(ck-shot design)"
+eq  "design: a code-tab artifact link is a candidate too" \
+    "DESIGN: artifact $U — https://claude.ai/code/artifact/$U (from arguments)" "$(ck-shot design "https://claude.ai/code/artifact/$U" | head -n 1)"
 mkdir -p docs/design-system && printf '{\n  "projectId": "%s",\n  "projectName": "Acme UI",\n  "projectType": "system",\n  "cards": [\n    { "path": "a.html", "cached": true },\n    { "path": "b.html", "cached": true }\n  ]\n}\n' "$U" > docs/design-system/manifest.json
 eq  "design: a cached design wins over every link" "DESIGN: cached — Acme UI (system) · 2 cards" "$(ck-shot design "https://claude.ai/design/p/x")"
 has "status: names the cached design" "design: Acme UI" "$(ck-shot status)"

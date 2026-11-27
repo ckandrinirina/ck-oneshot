@@ -3,7 +3,7 @@ name: shot
 description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc, a Claude Design link or a short idea — fast, with many parallel subagents and no test-first ceremony, ending in a project that builds, lints and boots and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes, --workflow or --team.
 argument-hint: "[docs… | idea] [claude.ai/design URL] [--yes] [--workflow] [--team]"
 effort: high
-allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(npm view*) Bash(pip index*) Bash(cargo search*) Bash(go list*) Bash(gem search*) Bash(npx -y ctx7*) Bash(printenv*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync
+allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(npm view*) Bash(pip index*) Bash(cargo search*) Bash(go list*) Bash(gem search*) Bash(npx -y ctx7*) Bash(printenv*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync Artifact
 ---
 
 # Shot — One Run From Documents to a Working Project
@@ -57,8 +57,9 @@ one question and stop.
 `mkdir -p .ck-oneshot` and write the paths to `.ck-oneshot/sources`. Announce: `Sources: N
 documents (<names>).`
 
-**Design** — `ck-shot design <every claude.ai/design and figma.com URL in $ARGUMENTS, each quoted>`.
-`DESIGN: link …` → `Read` [design.md](references/design.md) and cache it now (§ Link), before
+**Design** — `ck-shot design <every claude.ai and figma.com URL in $ARGUMENTS, each quoted>`.
+`DESIGN: link …` or `DESIGN: artifact …` → `Read` [design.md](references/design.md) and cache it
+now (§ Link, § Link from an artifact), before
 the digest; `DESIGN: cached` → use it as it is; a link that cannot be cached is a gap for the
 gate (§ When it cannot be cached). `DESIGN: figma` or `none` → no design; go on.
 
@@ -218,5 +219,5 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 - Never dispatch `fable`, never set effort above `high`; models come from `.ck-oneshot/models`.
 - Never use worktrees, branches or merges; never push; never open a PR.
 - Never write `tasks/VERSION.md` or `docs/architecture/` — they mark a ck-code project.
-- Never call a `DesignSync` write method; never build silently without a design the user linked.
+- Never call a `DesignSync` write method or publish to a design artifact; never build silently without a design the user linked.
 - Commits carry no AI attribution.

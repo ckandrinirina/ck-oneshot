@@ -11,8 +11,8 @@
 #   ck-shot greenfield                 GREENFIELD, or EXISTING with the reason (exit 1)
 #   ck-shot status                     where a run stands: phase, plan counts, last verify
 #   ck-shot design [text…]             the design to build from: cached (docs/design-system/),
-#                                      a claude.ai/design link (in the text, then in the sources),
-#                                      a Figma link, or none
+#                                      a claude.ai/design or claude.ai artifact link (in the text,
+#                                      then in the sources), a Figma link, or none
 #   ck-shot plan [--width N] <ck-lite args…>   the vendored plan writer (ck-shot-plan), pointed
 #                                      at the run's .ck-oneshot/PLAN.md and ARCHITECTURE.md while
 #                                      .ck-oneshot/ exists; waves are 8 wide unless --width says
@@ -118,8 +118,9 @@ cmd_greenfield() {
 }
 
 # The design a shot builds from. A cache already in docs/design-system/ wins (a resume, or a
-# design linked by ck-code-lite before the run); else every distinct claude.ai/design link in
-# the arguments, then in the files .ck-oneshot/sources lists; else a Figma link; else none.
+# design linked by ck-code-lite before the run); else every distinct claude.ai/design link and
+# claude.ai artifact link (where Claude Design projects now live) in the arguments, then in the
+# files .ck-oneshot/sources lists; else a Figma link; else none.
 cmd_design() {
   local m="docs/design-system/manifest.json"
   if [ -f "$m" ]; then
@@ -131,8 +132,9 @@ cmd_design() {
   fi
   local url='[^][:space:]()<>"`'"'"'|]+' found="" f
   scan() {  # <where> — reads stdin, prints "<kind>\t<url>\t<where>"
-    grep -oE "https?://(claude\.ai/design|(www\.)?figma\.com/(design|file|proto))$url" \
-      | sed -E 's/[.,;:!?]+$//' | awk -v w="$1" '{ k = ($0 ~ /figma\.com/) ? "figma" : "link"; print k "\t" $0 "\t" w }'
+    grep -oE "https?://(claude\.ai/design|claude\.ai/(code/)?artifact/|(www\.)?figma\.com/(design|file|proto))$url" \
+      | sed -E 's/[.,;:!?]+$//' | awk -v w="$1" '{ k = ($0 ~ /figma\.com/) ? "figma" : ($0 ~ /\/artifact\//) ? "artifact" : "link"
+                                                  print k "\t" $0 "\t" w }'
   }
   [ $# -gt 0 ] && found="$(printf '%s\n' "$*" | scan arguments)"
   if [ -f "$RUN_DIR/sources" ]; then
@@ -142,11 +144,15 @@ cmd_design() {
     done < "$RUN_DIR/sources"
   fi
   found="$(printf '%s\n' "$found" | awk -F'\t' 'NF == 3 && !seen[$2]++')"
-  local links; links="$(printf '%s\n' "$found" | awk -F'\t' '$1 == "link"')"
+  local links; links="$(printf '%s\n' "$found" | awk -F'\t' '$1 == "link" || $1 == "artifact"')"
   if [ -n "$links" ]; then
-    printf '%s\n' "$links" | while IFS="$(printf '\t')" read -r _ u w; do
-      id="$(printf '%s' "$u" | grep -oiE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1)"
-      echo "DESIGN: link ${id:--} — $u (from $w)"
+    printf '%s\n' "$links" | while IFS="$(printf '\t')" read -r k u w; do
+      if [ "$k" = artifact ]; then
+        echo "DESIGN: artifact ${u##*/artifact/} — $u (from $w)"
+      else
+        id="$(printf '%s' "$u" | grep -oiE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1)"
+        echo "DESIGN: link ${id:--} — $u (from $w)"
+      fi
     done
   elif [ -n "$found" ]; then
     printf '%s\n' "$found" | while IFS="$(printf '\t')" read -r _ u w; do echo "DESIGN: figma $u (from $w)"; done
