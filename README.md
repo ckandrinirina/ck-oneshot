@@ -91,8 +91,8 @@ the merged PR closes them.
 | Phase | What happens | Who |
 |---|---|---|
 | 1 Intake | refuses an existing codebase (that is `/ck-code-lite:start`'s job), collects the documents | orchestrator |
-| 2 Digest | one `doc-reader` per document, a `researcher` pinning current versions and idioms — all in one message | Haiku subagents |
-| 3 Blueprint | stack, folder structure, **contracts** (types, schema, routes, env, props), units that each own their files, a model tier per unit, the waves | orchestrator |
+| 2 Digest | one `doc-reader` per document, a `researcher` pinning current versions and idioms — all in one message, each writing to a file | Haiku subagents |
+| 3 Blueprint | stack, folder structure, **contracts** (types, schema, routes, env, props), units that each own their files, a model tier per unit, the waves — returns only the gate summary | `blueprinter` subagent (your model) |
 | 4 Gate | the **only** question of the run: Proceed / Adjust / Cancel, plus real gaps | you |
 | 5 Wave 0 | one agent scaffolds, installs every pinned dependency once, writes every contract and the app entry | one subagent |
 | 6 Waves | up to 8 (16 with `--workflow`) `unit-builder`s at once, in the same checkout, no Bash; one verify per wave, errors routed to the owning unit's `fixer` | Haiku / Sonnet / Opus per unit |
@@ -105,6 +105,14 @@ the blueprint and written as code before any builder starts. Each file has exact
 cannot leave half-installed dependencies or fight over the lockfile; they return
 `deps_needed` and `contract_requests`, and the orchestrator applies them between waves. Every
 verify error names a file, and every file names its unit.
+
+**A small orchestrator, even on long runs.** The main session only dispatches, verifies and
+commits. It never reads the documents, the digest or the blueprint files. Each unit's prompt
+is two lines that point at a brief `ck-shot brief` wrote: the section, its requirements, the
+contracts, the stack and the conventions. Builders and fixers write their verdicts to files and
+reply with one line, `ck-shot verdicts` shows only what needs action, `ck-shot settle` marks
+the finished units, and the spec check returns only what is missing. A 30-unit run no longer
+carries 30 copies of the stack and conventions through every later turn.
 
 **Models per unit.** The blueprint gives every unit a tier — Haiku for config, static pages
 and boilerplate, Sonnet by default, Opus for units that must decide (auth, payments,
