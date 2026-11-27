@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-11-27
+
+### Fixed
+- **shot**: Claude Design projects moved to claude.ai now live as artifacts (`claude.ai/artifact/…`), which 1.2.0 did not recognise. `ck-shot design` now reports them as `DESIGN: artifact`, and the shot checks for `project/compat.json`, then caches the `project/` files read-only with the Artifact tool, byte for byte (`artifactUrl` in the manifest). An artifact that is not a design is skipped. Verified live on a moved design project: 6 files cached with matching hashes, 12 views and 35 tokens ported, 19/19 requirements met, build, lint and boot green.
+
 ## [1.2.0] — 2026-11-27
 
 ### Added
