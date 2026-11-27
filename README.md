@@ -40,8 +40,8 @@ leaves a mark, and nothing finished is redone.
 ## Claude Design
 
 Already designed the app in [claude.ai/design](https://claude.ai/design)? Give the shot its
-link: in the arguments, or as a line in any source document (`Design:
-https://claude.ai/design/p/<id>`). The shot caches the project into `docs/design-system/`
+link — the `claude.ai/design/p/<id>` URL, or the `claude.ai/artifact/<id>` URL a project has once
+moved to claude.ai: in the arguments, or as a line in any source document (`Design: <url>`). The shot caches the project into `docs/design-system/`
 (ck-code-lite's format, read-only, nothing changed in your design) before the blueprint, then:
 
 - the blueprint maps every UI unit to the screen and component cards it ports, and shows the
