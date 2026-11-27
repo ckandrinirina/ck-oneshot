@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-11-27
+
+### Changed
+- **shot**, **issues**: the main session is now only an orchestrator, so a long run's context stays small. Documents, digests, the blueprint, unit briefs, verdicts and error logs live in files that agents read. Every unit and fixer prompt is two lines pointing at a brief, where it used to inline the section, requirements, `## Stack` and `## Conventions` once per unit, again on each retry and in each fix round. Wave 0 gets its rules from `references/foundation.md` instead of a pasted architecture doc.
+- **unit-builder**, **fixer** (+17 % and +26 %, the brief format they now read), **doc-reader**, **researcher**: write their full output to `.ck-oneshot/` and reply with one line.
+- **spec-checker**: returns only `PARTIAL`, `MISSING`, `STUB` and `DIFF` lines plus the summary. `MET` and `MATCH` lines are only counted.
+- **shot-wave** workflow: returns unit statuses, never the verdicts.
+
+### Added
+- **blueprinter** agent: merges the digests, settles the stack, writes the architecture doc, the units, the tiers, the contracts list and the design map, and returns only the gate block. It inherits the session's model. `Adjust` answers go back to the same agent.
+- **ck-shot**: `brief` (each unit's brief, `--note` for one-off lines), `verdicts` (only what needs action: deps, contract requests, stubs, blocked or missing units), `settle` (marks done each unit whose verdict is done and whose files have no error, and notes what is left on the others). `verify` keeps its error lines in `logs/errors` for the fixers, and `status` names the helper's absolute path.
+
 ## [1.3.0] — 2026-11-27
 
 ### Added
