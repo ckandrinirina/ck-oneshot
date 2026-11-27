@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-11-27
+
+### Added
+- **issues**: follows the project's cached Claude Design (`docs/design-system/`). It never links a design, and never one from an issue's text. Each `issue-scout` searches the cards for what a UI fix touches and returns a `CARDS` line. Builders and fixers get the design lines `shot` uses, and a card review runs at the final verify. An issue that contradicts a card is a `design conflict`, built only when ticked at the gate (`--yes` never builds one). A UI fix that maps to no card is named at the gate and in the report. Verified live: a UI fix mapped to its card and matched it, two conflicting issues were held, and verify and smoke passed.
+
+### Changed
+- **issue-scout** (+29 %) and **issues** SKILL.md (+17 %) grew for the design mapping and the conflict check.
+
 ## [1.2.1] — 2026-11-27
 
 ### Fixed
