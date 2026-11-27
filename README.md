@@ -82,7 +82,7 @@ test-first loop works from the first change.
 | `ck-shot plan …` | the plan writer (a byte copy of ck-code-lite's `ck-lite`), pointed at the run's files |
 | `ck-shot owners` / `owner <path>` | one owner per file; which unit owns a path |
 | `ck-shot verify [--install]` | install, typecheck, build, lint from `## Commands`; each error mapped to its unit |
-| `ck-shot smoke` | starts the app once and probes it (HTTP or exit code), then stops it; `BLOCKED` when the sandbox refuses a local port (`sandbox.network.allowLocalBinding`) |
+| `ck-shot smoke` | starts the app once and probes it (HTTP or exit code), then stops it; `BLOCKED` when the sandbox refuses a local port (`sandbox.network.allowLocalBinding`), `BUSY` when another program already answers on it |
 | `ck-shot handover` | moves the plan and architecture into ck-code-lite's layout |
 
 ## Settings

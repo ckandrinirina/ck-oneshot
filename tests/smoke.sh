@@ -115,6 +115,13 @@ if command -v node >/dev/null && command -v curl >/dev/null; then
   sleep 1
   arch '- start: node -e "process.exit(3)"' "- smoke: http://127.0.0.1:$PORT/"
   has "smoke: a server that dies before answering fails" "exited (3) before answering" "$(ck-shot smoke --deadline 15)"
+  node -e "require('http').createServer((q,r)=>r.end('other')).listen($PORT,'127.0.0.1')" & OTHER=$!
+  sleep 1
+  arch '- start: echo would-start' "- smoke: http://127.0.0.1:$PORT/"
+  out="$(ck-shot smoke --deadline 5)"; rc=$?
+  has "smoke: a port another program answers on is BUSY" "SMOKE: BUSY" "$out"
+  eq  "smoke: BUSY exits 4" "4" "$rc"
+  kill "$OTHER" 2>/dev/null; wait "$OTHER" 2>/dev/null; sleep 1
   arch "- start: node -e \"console.error('Error: listen EPERM: operation not permitted 127.0.0.1:$PORT'); process.exit(1)\"" "- smoke: http://127.0.0.1:$PORT/"
   out="$(ck-shot smoke --deadline 15)"; rc=$?
   has "smoke: a sandbox-refused port is BLOCKED, not FAIL" "SMOKE: BLOCKED" "$out"

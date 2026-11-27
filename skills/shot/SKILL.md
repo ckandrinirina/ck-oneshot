@@ -162,7 +162,8 @@ When the loop ends, write the last SHA to `.ck-oneshot/built`.
    Failures → the fix round of Phase 6 step 5 (smoke errors go to the unit owning the files in
    the log, else to you). At most 3 rounds. `SMOKE: BLOCKED` (exit 3) is the sandbox refusing
    a port, not a code error: no fix round, never re-run it with the sandbox disabled — report
-   it with the setting it names.
+   it with the setting it names. `SMOKE: BUSY` (exit 4) is another program on the port: move
+   `start:` and `smoke:` (and the app's default port) to a free one yourself, re-run.
 2. **Spec check** — `ck-oneshot:spec-checker` over the digest's requirements (one agent per
    ~40 requirements, one message) with the unit list. `MISSING`, `PARTIAL` and `STUB` lines go
    to their owning unit's fixer in one more round, then `ck-shot verify` and `ck-shot smoke`

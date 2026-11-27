@@ -22,7 +22,8 @@
 #     exit → `start` must exit 0 (a CLI: `node dist/cli.js --help`)
 # Everything runs in the foreground of the caller's Bash call and kills what it started before
 # it returns, so it works under the Claude Code sandbox — except that the sandbox may refuse to
-# open a port: smoke then prints BLOCKED and exits 3. Exit 0 ok, 1 failed, 2 usage error.
+# open a port: smoke then prints BLOCKED and exits 3, and BUSY (exit 4) when another program already
+# answers on the probe's port. Exit 0 ok, 1 failed, 2 usage error.
 # Bash 3.2, BWK awk.
 
 set -uo pipefail
@@ -227,6 +228,14 @@ cmd_smoke() {
       echo "SMOKE: FAIL — '$start' exited $rc"; tail -n 20 "$log" | sed 's/^/  /'; return 1 ;;
     http://*|https://*)
       command -v curl >/dev/null || die "smoke needs curl"
+      # Something already answering would make any later answer meaningless: another app owns
+      # the port. Not a code error — the port in start:/smoke: has to change.
+      code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$probe" 2>/dev/null)" || code=000
+      if [ "$code" != 000 ]; then
+        echo "SMOKE: BUSY — $probe already answers ($code) before the app starts: another program owns"
+        echo "  that port. Not a code error: move start: and smoke: to a free port in ## Commands."
+        return 4
+      fi
       set -m
       bash -c "$start" > "$log" 2>&1 </dev/null &
       local pid=$! t=0 code=000
@@ -241,7 +250,13 @@ cmd_smoke() {
         case "$code" in 000) ;; *) break ;; esac
         sleep 1; t=$((t + 1))
       done
+      local alive=1; kill -0 "$pid" 2>/dev/null || alive=0
       { kill -TERM -- "-$pid" || kill -TERM "$pid"; sleep 1; kill -KILL -- "-$pid"; wait "$pid"; } 2>/dev/null
+      # an answer from a port whose app already exited came from someone else
+      if [ "$code" != 000 ] && [ $alive = 0 ]; then
+        echo "SMOKE: FAIL — $probe answered $code, but '$start' had already exited: the answer was not the app's"
+        tail -n 20 "$log" | sed 's/^/  /'; return 1
+      fi
       case "$code" in
         000) sandboxed && return 3
              echo "SMOKE: FAIL — no answer from $probe within ${deadline}s"; tail -n 20 "$log" | sed 's/^/  /'; return 1 ;;

@@ -48,7 +48,10 @@ run from the repository root, chained with `&&` (`typecheck: cd web && pnpm run 
 
 - A server: listen on `127.0.0.1` and a fixed port from the blueprint, never a random one; the
   probe is a route that needs no login and no database row — `/health` when the docs define
-  one, the home page otherwise. Any answer below 500 passes.
+  one, the home page otherwise. Any answer below 500 passes. The smoke's `start:` sets an
+  uncommon port through the app's port variable (`PORT=41731 npm run start`), never the
+  framework default (3000, 5173, 8000, 8080), which another program on the machine may hold —
+  `ck-shot smoke` then reports `BUSY` (exit 4) rather than trusting a stranger's answer.
 - A server that needs a database to boot: wave 0 makes the default config use a local file
   (SQLite) or an in-memory store for development, so the smoke never needs a container. A
   project that cannot boot without an external service writes `smoke: (none)` and says why in
