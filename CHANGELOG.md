@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-11-27
+
+### Fixed
+- **ck-shot smoke**: a boot check could pass on another program's answer when the app's port was already taken. It now reports `BUSY` (exit 4) when the probe answers before the app starts, and fails when the answer comes after the app it started has exited. The blueprint puts the smoke on an uncommon port, never a framework default.
+
 ## [1.0.0] — 2026-11-27
 
 ### Added
