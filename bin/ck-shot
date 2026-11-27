@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# ck-shot — the deterministic helpers behind /ck-oneshot:shot, one call each.
+#
+# Usage:
+#   ck-shot greenfield                 GREENFIELD, or EXISTING with the reason (exit 1)
+#   ck-shot status                     where a run stands: phase, plan counts, last verify
+#   ck-shot plan [--width N] <ck-lite args…>   the vendored plan writer (ck-shot-plan), pointed
+#                                      at the run's .ck-oneshot/PLAN.md and ARCHITECTURE.md while
+#                                      .ck-oneshot/ exists; waves are 8 wide unless --width says
+#   ck-shot owners                     every path owned by two units (exit 1), else OK — N paths
+#   ck-shot owner <path>…              the unit that owns each path, or UNOWNED
+#   ck-shot verify [--install] [--steps a,b]   run install?, typecheck, build, lint from
+#                                      ## Commands; map every error line to its owning unit
+#   ck-shot smoke [--deadline S]       start the app once and probe it (see ## Commands smoke:)
+#   ck-shot handover                   move the run's plan and architecture doc into the
+#                                      ck-code-lite layout, then remove .ck-oneshot/
+#
+# ## Commands keys read (beside lite's test, test-one, build, lint):
+#   install: <cmd>     typecheck: <cmd>     start: <cmd>
+#   smoke: http://127.0.0.1:<port>/<path> | exit | (none)
+#     http → `start` runs in the background of this one call; PASS on any HTTP answer below 500
+#     exit → `start` must exit 0 (a CLI: `node dist/cli.js --help`)
+# Everything runs in the foreground of the caller's Bash call and kills what it started before
+# it returns, so it works under the Claude Code sandbox — except that the sandbox may refuse to
+# open a port: smoke then prints BLOCKED and exits 3. Exit 0 ok, 1 failed, 2 usage error.
+# Bash 3.2, BWK awk.
+
+set -uo pipefail
+
+HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
+RUN_DIR=".ck-oneshot"
+LOG_DIR="$RUN_DIR/logs"
+
+die() { echo "ck-shot: ERROR — $*" >&2; exit 2; }
+
+# Work from the repository top so every relative path below means the same thing.
+if TOP="$(git rev-parse --show-toplevel 2>/dev/null)"; then cd "$TOP" || die "cannot enter $TOP"; fi
+
+plan_file() { if [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/PLAN.md"; else echo "tasks/PLAN.md"; fi; }
+arch_file() { if [ -f "$RUN_DIR/ARCHITECTURE.md" ] || [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/ARCHITECTURE.md"; else echo "docs/ARCHITECTURE.md"; fi; }
+
+plan() {
+  local width="${CK_LITE_WIDTH:-8}"
+  if [ "${1:-}" = --width ]; then
+    case "${2:-}" in ''|*[!0-9]*) die "--width needs a number" ;; esac; width="$2"; shift 2
+  fi
+  CK_LITE_PLAN="${CK_LITE_PLAN:-$(plan_file)}" CK_LITE_ARCH="${CK_LITE_ARCH:-$(arch_file)}" \
+    CK_LITE_WIDTH="$width" "$HERE/ck-shot-plan" "$@"
+}
+
+# path<TAB>T-NN for every path in every meta line's files: list
+ownership() {
+  local p; p="$(plan_file)"
+  [ -f "$p" ] || die "no $p — the blueprint writes it first"
+  tr -d '\r' < "$p" | awk '
+    /^T-[0-9]+ · status: / {
+      id = $1; i = index($0, " · files: "); if (!i) next
+      n = split(substr($0, i + 10), a, /, */)
+      for (k = 1; k <= n; k++) { f = a[k]; sub(/^\.\//, "", f); gsub(/^ +| +$/, "", f); if (f != "") print f "\t" id } }'
+}
+
+cmd_owners() {
+  local out
+  out="$(ownership | sort | awk -F'\t' '
+    { n[$1]++; o[$1] = (o[$1] ? o[$1] ", " : "") $2; if (n[$1] == 1) paths++ }
+    END { for (p in n) if (n[p] > 1) { print "SHARED " p " — " o[p]; bad++ }
+          if (bad) printf "owners: %d shared path(s) — give each path one unit (wave 0 owns shared files)\n", bad
+          else printf "OK — %d paths, one owner each\n", paths
+          exit (bad ? 1 : 0) }')"
+  local rc=$?
+  printf '%s\n' "$out"; return $rc
+}
+
+cmd_owner() {
+  [ $# -gt 0 ] || die "owner needs at least one path"
+  local map; map="$(ownership)"
+  local p q
+  for p in "$@"; do
+    q="${p#./}"; q="${q#"$PWD"/}"
+    printf '%s\n' "$map" | awk -F'\t' -v p="$q" -v shown="$p" '
+      $1 == p { print shown "\t" $2; found = 1; exit }
+      END { if (!found) print shown "\tUNOWNED" }'
+  done
+}
+
+cmd_greenfield() {
+  local m src
+  m="$(ls package.json Cargo.toml pyproject.toml setup.py requirements.txt go.mod Gemfile composer.json CMakeLists.txt pom.xml build.gradle build.gradle.kts 2>/dev/null | head -n 3 | tr '\n' ' ')"
+  if [ -n "$m" ]; then echo "EXISTING — manifest: $m"; return 1; fi
+  if [ -f tasks/PLAN.md ] || [ -f tasks/VERSION.md ] || [ -d docs/architecture ]; then
+    echo "EXISTING — a ck-code or ck-code-lite plan is already here"; return 1
+  fi
+  # tracked or untracked source, ignoring docs, plan folders and tooling config
+  src="$(git ls-files --cached --others --exclude-standard 2>/dev/null | grep -Ev '^(docs/|tasks/|\.claude/|\.github/|\.ck-oneshot/|specs?/|design/)' \
+    | grep -Ev '\.(md|markdown|txt|pdf|docx?|rtf|png|jpe?g|gif|svg|webp|ya?ml|json|csv|html?)$' \
+    | grep -Ev '(^|/)(LICENSE|README|\.gitignore|\.gitattributes|\.editorconfig|\.DS_Store)$' | head -n 3 | tr '\n' ' ')"
+  if [ -n "$src" ]; then echo "EXISTING — source files: $src"; return 1; fi
+  echo "GREENFIELD"
+}
+
+cmd_status() {
+  if [ ! -d "$RUN_DIR" ]; then
+    if [ -f tasks/PLAN.md ]; then echo "phase: handed-over (tasks/PLAN.md)"; else echo "phase: none"; fi
+    return 0
+  fi
+  local phase="intake"
+  [ -f "$RUN_DIR/digest.md" ] && phase="digested"
+  [ -f "$RUN_DIR/PLAN.md" ] && phase="blueprinted"
+  [ -f "$RUN_DIR/approved" ] && phase="approved"
+  [ -f "$RUN_DIR/wave0" ] && phase="building"
+  [ -f "$RUN_DIR/built" ] && phase="verifying"
+  echo "phase: $phase"
+  [ -f "$RUN_DIR/engine" ] && echo "engine: $(cat "$RUN_DIR/engine")"
+  if [ -f "$RUN_DIR/PLAN.md" ]; then plan open 2>/dev/null | tail -n 1; fi
+  [ -f "$LOG_DIR/verify.last" ] && echo "last verify: $(cat "$LOG_DIR/verify.last")"
+  return 0
+}
+
+cmd_line() { # the ## Commands value of a key, empty when absent or (none)
+  local a; a="$(arch_file)"; [ -f "$a" ] || a="docs/ARCHITECTURE.md"
+  [ -f "$a" ] || return 0
+  tr -d '\r' < "$a" | awk -v k="$1" '/^## Commands/ {f = 1; next} f && /^## / {exit}
+    f && index($0, "- " k ": ") == 1 { v = substr($0, length(k) + 5); if (v != "(none)") print v; exit }'
+}
+
+# file:line references in a log → "path<TAB>first matching line", deduplicated by path
+error_files() {
+  awk -v root="$PWD/" '
+    { line = $0; gsub(/\033\[[0-9;]*m/, "", line)
+      # eslint "stylish": the file alone on a line, its problems indented below it
+      if (line ~ /^[A-Za-z0-9_.@\/-]+\.(tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro)$/) {
+        f = line; if (index(f, root) == 1) f = substr(f, length(root) + 1); sub(/^\.\//, "", f)
+        if (!(f in seen)) { seen[f] = 1; order[++n] = f; pend = f }
+        next }
+      if (pend != "" && line ~ /^ +[0-9]+:[0-9]+ +error/) { if (first[pend] == "") first[pend] = line; next }
+      s = line
+      while (match(s, /[A-Za-z0-9_.@\/-]+\.(tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro|py|go|rs|rb|php|java|kt|cs|css|scss|html|prisma|sql)([:(][0-9]+)/)) {
+        f = substr(s, RSTART, RLENGTH); sub(/[:(][0-9]+$/, "", f)
+        if (index(f, root) == 1) f = substr(f, length(root) + 1)
+        sub(/^\.\//, "", f)
+        if (f !~ /^node_modules\// && f !~ /\/node_modules\// && !(f in seen)) { seen[f] = 1; order[++n] = f; first[f] = line }
+        s = substr(s, RSTART + RLENGTH) } }
+    END { for (i = 1; i <= n; i++) if (first[order[i]] != "") printf "%s\t%s\n", order[i], first[order[i]] }'
+}
+
+run_step() { # name cmd → 0 pass, 1 fail; log in $LOG_DIR/<name>.log
+  local name="$1" cmd="$2" rc
+  printf 'STEP %s: %s\n' "$name" "$cmd"
+  bash -c "$cmd" > "$LOG_DIR/$name.log" 2>&1 </dev/null; rc=$?
+  if [ $rc -eq 0 ]; then echo "  PASS"; return 0; fi
+  echo "  FAIL (exit $rc) — $LOG_DIR/$name.log"
+  return 1
+}
+
+cmd_verify() {
+  local install=0 steps="typecheck,build,lint"
+  while [ $# -gt 0 ]; do case "$1" in
+    --install) install=1 ;;
+    --steps) [ -n "${2:-}" ] || die "--steps needs a list"; steps="$2"; shift ;;
+    *) die "unknown verify flag: $1" ;; esac; shift; done
+  mkdir -p "$LOG_DIR"
+  local failed="" s cmd map
+  if [ $install = 1 ]; then
+    cmd="$(cmd_line install)"
+    if [ -n "$cmd" ]; then run_step install "$cmd" || failed="install"; fi
+  fi
+  if [ -z "$failed" ]; then
+    for s in $(printf '%s' "$steps" | tr ',' ' '); do
+      cmd="$(cmd_line "$s")"
+      [ -n "$cmd" ] || { printf 'STEP %s: (none) — skipped\n' "$s"; continue; }
+      # lint counts errors only: the lint command itself decides; warnings exit 0 in every
+      # common linter's default
+      run_step "$s" "$cmd" || failed="$failed${failed:+,}$s"
+    done
+  fi
+  if [ -z "$failed" ]; then
+    echo "VERIFY: PASS"; echo "PASS" > "$LOG_DIR/verify.last"; return 0
+  fi
+  # map each failing step's errors to owning units
+  map="$(ownership 2>/dev/null)"
+  for s in $(printf '%s' "$failed" | tr ',' ' '); do
+    error_files < "$LOG_DIR/$s.log" | while IFS="$(printf '\t')" read -r f l; do
+      o="$(printf '%s\n' "$map" | awk -F'\t' -v p="$f" '$1 == p { print $2; exit }')"
+      printf 'ERROR %s %s — %s\n' "${o:-UNOWNED}" "$f" "$(printf '%s' "$l" | cut -c1-200)"
+    done
+    if [ -z "$(error_files < "$LOG_DIR/$s.log" | head -n 1)" ]; then
+      echo "ERROR UNOWNED (no file named) — last lines of $LOG_DIR/$s.log:"
+      tail -n 15 "$LOG_DIR/$s.log" | sed 's/^/  /'
+    fi
+  done
+  echo "VERIFY: FAIL — $failed"; echo "FAIL $failed" > "$LOG_DIR/verify.last"
+  return 1
+}
+
+# The Claude Code sandbox refuses to open a listening port unless allowLocalBinding is set: the
+# app is not broken, the check cannot run here. Never a FAIL — a fixer would "fix" working code.
+sandboxed() {
+  grep -qiE 'listen.*(EPERM|operation not permitted)|(EPERM|operation not permitted).*(listen|bind)|bind.*permission denied' "$LOG_DIR/smoke.log" 2>/dev/null || return 1
+  echo "SMOKE: BLOCKED — the sandbox refuses to open a local port (EPERM). Not a code error: allow"
+  echo "  sandbox.network.allowLocalBinding (/sandbox), or run ck-shot smoke yourself. Never bypass the sandbox for it."
+  tail -n 5 "$LOG_DIR/smoke.log" | sed 's/^/  /'
+}
+
+cmd_smoke() {
+  local deadline=60
+  while [ $# -gt 0 ]; do case "$1" in
+    --deadline) case "${2:-}" in ''|*[!0-9]*) die "--deadline needs seconds" ;; esac; deadline="$2"; shift ;;
+    *) die "unknown smoke flag: $1" ;; esac; shift; done
+  mkdir -p "$LOG_DIR"
+  local start probe log="$LOG_DIR/smoke.log"
+  start="$(cmd_line start)"; probe="$(cmd_line smoke)"
+  if [ -z "$probe" ]; then echo "SMOKE: NONE — no smoke: line in ## Commands (a library)"; return 0; fi
+  [ -n "$start" ] || die "smoke: $probe needs a start: line in ## Commands"
+  case "$probe" in
+    exit)
+      set -m
+      bash -c "$start" > "$log" 2>&1 </dev/null &
+      local pid=$! t=0
+      set +m
+      while kill -0 "$pid" 2>/dev/null && [ $t -lt "$deadline" ]; do sleep 1; t=$((t + 1)); done
+      if kill -0 "$pid" 2>/dev/null; then
+        { kill -TERM -- "-$pid" || kill -TERM "$pid"; wait "$pid"; } 2>/dev/null
+        echo "SMOKE: FAIL — '$start' still running after ${deadline}s"; tail -n 20 "$log" | sed 's/^/  /'; return 1
+      fi
+      wait "$pid"; local rc=$?
+      if [ $rc -eq 0 ]; then echo "SMOKE: PASS — '$start' exited 0"; return 0; fi
+      echo "SMOKE: FAIL — '$start' exited $rc"; tail -n 20 "$log" | sed 's/^/  /'; return 1 ;;
+    http://*|https://*)
+      command -v curl >/dev/null || die "smoke needs curl"
+      set -m
+      bash -c "$start" > "$log" 2>&1 </dev/null &
+      local pid=$! t=0 code=000
+      set +m
+      while [ $t -lt "$deadline" ]; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+          wait "$pid"; local rc=$?
+          sandboxed && return 3
+          echo "SMOKE: FAIL — '$start' exited ($rc) before answering $probe"; tail -n 20 "$log" | sed 's/^/  /'; return 1
+        fi
+        code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$probe" 2>/dev/null)" || code=000
+        case "$code" in 000) ;; *) break ;; esac
+        sleep 1; t=$((t + 1))
+      done
+      { kill -TERM -- "-$pid" || kill -TERM "$pid"; sleep 1; kill -KILL -- "-$pid"; wait "$pid"; } 2>/dev/null
+      case "$code" in
+        000) sandboxed && return 3
+             echo "SMOKE: FAIL — no answer from $probe within ${deadline}s"; tail -n 20 "$log" | sed 's/^/  /'; return 1 ;;
+        5??) echo "SMOKE: FAIL — $probe answered $code"; tail -n 20 "$log" | sed 's/^/  /'; return 1 ;;
+        *) echo "SMOKE: PASS — $probe answered $code after ${t}s"; return 0 ;;
+      esac ;;
+    *) die "smoke: must be an http(s) URL, exit or (none) — got $probe" ;;
+  esac
+}
+
+cmd_handover() {
+  [ -f "$RUN_DIR/PLAN.md" ] || die "no $RUN_DIR/PLAN.md — nothing to hand over"
+  [ -f "$RUN_DIR/ARCHITECTURE.md" ] || die "no $RUN_DIR/ARCHITECTURE.md — write it before the hand-over"
+  [ ! -e tasks/PLAN.md ] || die "tasks/PLAN.md already exists — refusing to overwrite it"
+  [ ! -e docs/ARCHITECTURE.md ] || die "docs/ARCHITECTURE.md already exists — refusing to overwrite it"
+  [ ! -e tasks/VERSION.md ] && [ ! -d docs/architecture ] || die "tasks/VERSION.md or docs/architecture/ marks a ck-code project — remove them first"
+  plan check >/dev/null || { plan check; die "the plan has defects — fix them before the hand-over"; }
+  mkdir -p tasks docs
+  if [ -d "$RUN_DIR/areas" ]; then mkdir -p docs/areas; cp "$RUN_DIR"/areas/*.md docs/areas/ 2>/dev/null; fi
+  mv "$RUN_DIR/PLAN.md" tasks/PLAN.md
+  mv "$RUN_DIR/ARCHITECTURE.md" docs/ARCHITECTURE.md
+  rm -rf "$RUN_DIR"
+  CK_LITE_PLAN=tasks/PLAN.md CK_LITE_ARCH=docs/ARCHITECTURE.md "$HERE/ck-shot-plan" check || return 1
+  CK_LITE_PLAN=tasks/PLAN.md CK_LITE_ARCH=docs/ARCHITECTURE.md "$HERE/ck-shot-plan" stats | tail -n 3
+  echo "handed over — tasks/PLAN.md, docs/ARCHITECTURE.md"
+}
+
+case "${1:-}" in
+  greenfield) shift; cmd_greenfield "$@" ;;
+  status)     shift; cmd_status "$@" ;;
+  plan)       shift; plan "$@" ;;
+  owners)     shift; cmd_owners "$@" ;;
+  owner)      shift; cmd_owner "$@" ;;
+  verify)     shift; cmd_verify "$@" ;;
+  smoke)      shift; cmd_smoke "$@" ;;
+  handover)   shift; cmd_handover "$@" ;;
+  -h|--help|"") sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; [ -n "${1:-}" ] ;;
+  *) die "unknown command: $1 (ck-shot --help)" ;;
+esac

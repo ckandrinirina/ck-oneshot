@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "ck-oneshot",
+  "displayName": "CK Oneshot",
+  "description": "Build a whole new project in one run from whatever documents exist — spec, PRD, architecture, API description or a short idea. Digests the docs with parallel readers, fixes every shared contract in one blueprint, asks once, then builds in wide waves of subagents with a model chosen per unit, verifies install, typecheck, build, lint and boot with a fix loop, and hands over in ck-code-lite's layout for adjustments.",
+  "version": "1.0.0",
+  "author": {
+    "name": "ckandrinirina",
+    "email": "ckandrinirina@gmail.com"
+  },
+  "homepage": "https://github.com/ckandrinirina/ck-oneshot",
+  "repository": "https://github.com/ckandrinirina/ck-oneshot.git",
+  "keywords": [
+    "oneshot",
+    "scaffold",
+    "prd",
+    "spec",
+    "subagents",
+    "workflow",
+    "agent-teams",
+    "greenfield"
+  ],
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.287"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "cost_guard": {
+      "type": "boolean",
+      "title": "Cost guard",
+      "description": "Cap every request and subagent at high effort, ask before any Fable dispatch, and give built-in subagents a cheap model when none is named.",
+      "default": true
+    },
+    "update_check": {
+      "type": "boolean",
+      "title": "Update check",
+      "description": "Toast once and show a row above the prompt when the marketplace serves a newer version of this plugin.",
+      "default": true
+    }
+  }
+}

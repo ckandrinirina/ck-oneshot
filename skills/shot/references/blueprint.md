@@ -1,0 +1,75 @@
+# The blueprint — the artifact that keeps a parallel build error-free
+
+Builders run at the same time, in one checkout, with no Bash. They cannot ask each other
+anything, so everything two units must agree on is decided here, once, by the orchestrator, and
+written by wave 0 before any builder starts. A wrong guess here costs one line; the same guess
+made by eight builders costs a fix round.
+
+## What it decides
+
+1. **Stack** — every language, framework, library and tool, each pinned by the researcher
+   ([stack-research.md](../../../references/stack-research.md)). Prefer what the docs name; else the
+   most boring mainstream choice for the job (one framework, no monorepo tooling for one app,
+   SQLite or an in-memory store for development unless the docs require a server database).
+2. **Folder structure** — the top two levels, one purpose line each.
+3. **Contracts** — the shared shapes, written as real code files by wave 0:
+   - domain types / schemas (one module, e.g. `src/shared/types.ts`, `app/schemas.py`)
+   - the database schema and its client, when there is one
+   - every route or command signature: method, path, request and response types
+   - environment variables, in `.env.example` and a typed config module
+   - UI: the route map, the layout, shared component props, the API client
+   - the app entry that mounts every route or screen — written once, importing modules the
+     units will create, so no unit edits it
+4. **Units** — S/M pieces of work, each with explicit `files:` it alone owns, `needs:`, a
+   `group:`, acceptance criteria prefixed with the requirement IDs they cover, and a model tier.
+5. **Commands** — the `## Commands` section ([stack-commands.md](../../../references/stack-commands.md)),
+   including `start:` and `smoke:`.
+6. **Assumptions and gaps** — every gap or contradiction from the digest either settled by an
+   assumption (written under `## Decisions` with its reason) or put to the user at the gate.
+
+## Unit rules
+
+- **T-01 is the foundation** (wave 0): manifest, configs, every contract file, the app entry,
+  the test runner and one smoke test, `.gitignore` (with `.ck-oneshot/`), `.env.example`.
+  It owns every shared file. Size M; split into T-01 and T-02 when the contracts are large, the
+  second `needs: T-01`.
+- A unit is a vertical slice where it can be (the route, its service and its page) and a layer
+  where the slice would be too big. 2–8 files; past 8, split.
+- **Every file in exactly one unit.** No directories in `files:`. Run `ck-shot owners` until it
+  prints `OK`.
+- `needs:` only what a unit imports from another unit's files — contracts come from T-01, so
+  most units need only T-01 and the waves come out wide.
+- A test file appears in a unit's `files:` only when the docs ask for tests in the first version.
+- Count: 1 unit per ~1–2 requirements; a typical app is 8–24 units. Past 40, the docs describe
+  more than one product — build the `must` requirements and plan the rest as `todo` units.
+
+## Model tier per unit
+
+Recorded in `.ck-oneshot/models`, one line per unit: `T-NN haiku|sonnet|opus <reason>`.
+
+| Tier | Units |
+|---|---|
+| `haiku` | static pages, config, copy, simple CRUD over a contract that fixes every field, seed data |
+| `sonnet` | the default — ordinary features, UI with state, services with business rules |
+| `opus` | the unit must decide: auth and sessions, payments, permissions, concurrency, sync, a non-trivial algorithm, the foundation when the contracts are large |
+
+A unit that is still failing after its fix round is retried one tier up (`haiku` → `sonnet` →
+`opus`), once. `fable` is never chosen — the cost guard asks the user first.
+
+## Run files
+
+All under `.ck-oneshot/` (gitignored by wave 0, removed by the hand-over):
+
+| File | Written | Holds |
+|---|---|---|
+| `sources` | Phase 1 | the document paths, one per line |
+| `digest.md` | Phase 2 | the merged digest: requirement IDs, entities, interfaces, gaps |
+| `ARCHITECTURE.md` | Phase 3 | the lite architecture core ([architecture-template.md](../../../references/architecture-template.md)) |
+| `areas/<area>.md` | Phase 3 | area docs, one per large layer |
+| `PLAN.md` | Phase 3 | the units, through `ck-shot plan` |
+| `models` | Phase 3 | the model tier per unit |
+| `approved` | Phase 4 | the gate's answer and the engine |
+| `engine` | Phase 4 | `agents`, `workflow` or `team` |
+| `wave0` | Phase 5 | the foundation commit |
+| `built` | Phase 6 | the last wave's commit |
+| `logs/` | Phases 5–7 | `ck-shot verify` and `smoke` logs |

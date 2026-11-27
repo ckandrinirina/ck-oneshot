@@ -1,0 +1,781 @@
+#!/usr/bin/env bash
+# ck-lite — every read and write ck-code-lite makes to tasks/PLAN.md and docs/, one call each.
+#
+# Usage:
+#   ck-lite open                       open tasks, readiness worked out, then a count line
+#   ck-lite show <T-NN>                one task's section
+#   ck-lite criteria <T-NN>…           acceptance criteria of those tasks, grouped by ID
+#   ck-lite context <T-NN>             ARCHITECTURE.md, the area docs the task's files touch, the task
+#   ck-lite commands                   the ## Commands lines of docs/ARCHITECTURE.md
+#   ck-lite waves [--next] <T-NN>…|--all|--group [<name>]   dependency-ordered waves (file-disjoint, width ≤ 4,
+#                                      CK_LITE_WIDTH overrides);
+#                                      --group with no name takes the group `groups --next` names
+#   ck-lite groups [--next]            open work per feature group; --next names the one to run next
+#   ck-lite group <name>|- <T-NN>…     tag tasks with a feature group (- removes the tag)
+#   ck-lite set <status> <T-NN>…       move the table row and the meta line together
+#   ck-lite files <T-NN> <path>…       append paths to the task's files: list
+#   ck-lite note <T-NN> <text>         append a dated line under the task's ### Notes
+#   ck-lite done <T-NN> [<path>…]      tick every checkbox, append paths, status done
+#   ck-lite drop <T-NN>                remove a todo/blocked task nothing depends on
+#   ck-lite next-id                    the next free task ID
+#   ck-lite init <project name>        create an empty tasks/PLAN.md
+#   ck-lite add                        append task sections from stdin; table rows are generated
+#   ck-lite check                      validate the whole plan (exit 1 on any defect)
+#   ck-lite stats                      counts, doc sizes and the graduation notice
+#   ck-lite base <root> <target>       AT-BASE, or DRIFTED with where this checkout really is (exit 1)
+#   ck-lite worktrees <target>         linked worktrees: branch, path, merged|unmerged, commits ahead
+#   ck-lite try-merge <branch>         merge dry-run onto HEAD, always aborted: CLEAN or CONFLICT (exit 1)
+#   ck-lite retire <target> <branch>   remove a fully merged branch's worktree, then the branch
+#   ck-lite sweep <target> [--list]    retire earlier runs' merged, clean agent worktrees (--list: only name them)
+#   ck-lite submodules <root>          fill a fresh worktree's submodules from <root>'s checkouts
+#
+# Reads the whole plan in a pipe and prints only what was asked, so a caller's cost is the
+# same at 5 tasks or 500. Writes hold a lock, build the new plan in a temp file, and replace
+# the plan only when that adds no defect `check` would report — a refused write changes
+# nothing. Exit 0 ok, 1 defect found, 2 usage error.
+# Paths: CK_LITE_PLAN (tasks/PLAN.md), CK_LITE_ARCH (docs/ARCHITECTURE.md), relative to the
+# repository top when run from a subdirectory; area docs resolve against the directory above
+# the ARCHITECTURE.md folder. CRLF plans are read as LF and written back as LF. Bash 3.2, BWK awk.
+
+set -uo pipefail
+
+PLAN="${CK_LITE_PLAN:-tasks/PLAN.md}"
+ARCH="${CK_LITE_ARCH:-docs/ARCHITECTURE.md}"
+# Run from a subdirectory: the defaults resolve against the nearest directory up to the
+# repository top that holds tasks/PLAN.md — a project in a monorepo folder keeps its own.
+if [ -z "${CK_LITE_PLAN:-}" ] && [ ! -f "$PLAN" ] && TOP="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+  d="$(pwd -P)"
+  while :; do
+    if [ -f "$d/tasks/PLAN.md" ]; then
+      PLAN="$d/tasks/PLAN.md"; [ -n "${CK_LITE_ARCH:-}" ] || ARCH="$d/docs/ARCHITECTURE.md"; break
+    fi
+    [ "$d" != "$TOP" ] && [ "$d" != / ] || break
+    d="$(dirname "$d")"
+  done
+fi
+WIDTH="${CK_LITE_WIDTH:-4}"
+case "$WIDTH" in ""|*[!0-9]*|0) WIDTH=4 ;; esac
+STATUSES="todo doing done blocked"
+
+TMPS=""; LOCKED=""
+# TMPS is newline-separated: a plan path may hold spaces. A $(…) subshell does not run the
+# parent's EXIT trap, so one that can refuse a write sets its own (see cmd_done).
+rm_tmps() { local f; while IFS= read -r f; do [ -z "$f" ] || rm -f -- "$f"; done <<EOF
+$TMPS
+EOF
+}
+cleanup() { rm_tmps; [ -z "$LOCKED" ] || rm -f "$PLAN.lock"; }
+trap cleanup EXIT
+die() { echo "ck-lite: ERROR — $*" >&2; exit 2; }
+need_plan() { [ -f "$PLAN" ] || die "no $PLAN — run /ck-code-lite:start first"; }
+# T-NN, two digits at least, never over-padded (T-05, T-100 — not T-005).
+is_id() { case "$1" in T-[0-9][0-9]*) case "${1#T-}" in *[!0-9]*) return 1 ;; esac
+  [ "$1" = "$(printf 'T-%02d' "$((10#${1#T-}))")" ]; return ;; esac; return 1; }
+need_id() { is_id "${1:-}" || die "expected a task ID like T-05, got: ${1:-<nothing>}"; }
+
+# One TSV line per ID: id rows hdrs metas row_status meta_status size needs files title group.
+# needs is comma-joined without spaces ("" when none); files and group as written ("" when none).
+index() {
+  awk '
+    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    function see(id) { if (!(id in seen)) { seen[id] = 1; ids[++n] = id } }
+    { sub(/\r$/, "") }
+    /^\| T-[0-9]+ \|/ {
+      split($0, f, "|"); id = trim(f[2]); see(id); rows[id]++
+      title[id] = trim(f[3]); rs[id] = trim(f[4]); sz[id] = trim(f[5])
+      nd = trim(f[6]); if (nd == "—" || nd == "-") nd = ""; gsub(/ /, "", nd); needs[id] = nd
+      next
+    }
+    /^## T-[0-9]+ / { see($2); hdrs[$2]++; if (title[$2] == "") { t = $0; sub(/^## T-[0-9]+ /, "", t); title[$2] = t }; next }
+    /^T-[0-9]+ · / {
+      id = $1; see(id); metas[id]++
+      k = split($0, p, " · ")
+      for (i = 2; i <= k; i++) {
+        if (p[i] ~ /^status: /) { v = p[i]; sub(/^status: /, "", v); ms[id] = trim(v) }
+        if (p[i] ~ /^files: /)  { v = p[i]; sub(/^files: /, "", v); v = trim(v); if (v == "—" || v == "-") v = ""; fl[id] = v }
+        if (p[i] ~ /^group: /)  { v = p[i]; sub(/^group: /, "", v); gr[id] = trim(v) }
+      }
+    }
+    END {
+      for (i = 1; i <= n; i++) { id = ids[i]
+        printf "%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, rows[id], hdrs[id], metas[id], rs[id], ms[id], sz[id], needs[id], fl[id], title[id], gr[id] }
+    }' "$PLAN"
+}
+
+# Exits 1 unless ID owns exactly one row, one header and one meta line, agreeing on status.
+three_lines() {
+  index | awk -F'\t' -v id="$1" '
+    $1 == id { found = 1
+      if ($2 != 1 || $3 != 1 || $4 != 1) { printf "ck-lite: %s owns %d row / %d header / %d meta line(s) — need exactly 1 of each\n", id, $2, $3, $4; bad = 1 }
+      else if ($5 != $6) { printf "ck-lite: %s table says %s, meta line says %s — corrupt plan\n", id, $5, $6; bad = 1 } }
+    END { if (!found) printf "ck-lite: %s is not in the plan\n", id; exit (found && !bad) ? 0 : 1 }'
+}
+
+status_of() { index | awk -F'\t' -v id="$1" '$1 == id { print $5 }'; }
+
+# One writer at a time: a read-edit-write racing another would drop its update. The lock is a
+# symlink whose target is the holder's pid, so it never exists without one. A dead holder's
+# lock is broken under a second lock and re-read inside it, so a waiter can never remove a
+# lock another waiter has just taken.
+lock() {
+  [ -z "$LOCKED" ] || return 0
+  local i=0 pid
+  while ! ln -s "$$" "$PLAN.lock" 2>/dev/null; do
+    pid="$(readlink "$PLAN.lock" 2>/dev/null)"
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      if mkdir "$PLAN.lock.break" 2>/dev/null; then
+        [ "$(readlink "$PLAN.lock" 2>/dev/null)" = "$pid" ] && rm -f "$PLAN.lock"
+        rmdir "$PLAN.lock.break"; continue
+      fi
+      [ "$i" -lt 30 ] || rmdir "$PLAN.lock.break" 2>/dev/null   # a breaker that died mid-break
+    fi
+    i=$((i + 1)); [ "$i" -lt 300 ] || die "$PLAN is locked by another ck-lite call (remove $PLAN.lock if none is running)"
+    sleep 0.1
+  done
+  LOCKED=1
+}
+
+# A temp file beside the plan with the plan's own mode, removed on exit if never used.
+mk_tmp() {
+  tmp="$(mktemp "${PLAN}.XXXXXX")" || die "mktemp failed"
+  TMPS="$TMPS$tmp"$'\n'"$tmp.n"$'\n'; cp -p "$PLAN" "$tmp" 2>/dev/null || true
+}
+
+defects() { ( PLAN="$1"; cmd_check ) 2>/dev/null | grep -v '^ck-lite check:' | sort; }
+
+# Replaces the plan with $1 only when that adds no defect check would report; otherwise the
+# plan is left exactly as it was.
+replace_plan() {
+  local new
+  new="$(comm -13 <(defects "$PLAN") <(defects "$1"))"
+  if [ -n "$new" ]; then
+    printf 'ck-lite: refused — nothing written; the change would add:\n%s\n' "$new" >&2
+    exit 1
+  fi
+  mv "$1" "$PLAN" || die "could not write $PLAN"
+}
+
+cmd_open() {
+  need_plan
+  index | awk -F'\t' '
+    { id[NR] = $1; st[$1] = $5; ok[$1] = ($2 == 1 && $3 == 1 && $4 == 1 && $5 == $6); n = NR; line[$1] = $0 }
+    END {
+      for (i = 1; i <= n; i++) { s = st[id[i]]; if (s == "done") done++; else if (s == "todo" || s == "doing" || s == "blocked") open++ }
+      for (i = 1; i <= n; i++) { t = id[i]; s = st[t]
+        if (s == "done") continue
+        split(line[t], f, "\t")
+        state = s
+        if (!ok[t]) state = "CORRUPT(three-line rule — run ck-lite check)"
+        else if (s == "todo") {
+          wait = ""; miss = ""
+          m = split(f[8], nd, ",")
+          for (j = 1; j <= m; j++) { d = nd[j]; if (d == "") continue
+            if (!(d in st)) miss = miss (miss ? "," : "") d
+            else if (st[d] != "done") wait = wait (wait ? "," : "") d }
+          if (miss) state = "CORRUPT(needs " miss " — not in the plan)"
+          else if (wait) state = "todo wait(" wait ")"
+          else { state = "todo READY"; ready++ }
+        }
+        needs = f[8] ? f[8] : "—"; files = f[9] ? f[9] : "—"
+        printf "%s %s %s · needs: %s · files: %s · %s\n", t, state, f[7], needs, files, f[10]
+      }
+      printf "open %d · ready %d · done %d · total %d\n", open, ready, done, n
+      if (open > 40) printf "graduation: %d open tasks — past ~40 a flat plan costs more than ck-code epics; /ck-code:migrate converts it (a notice, never a block)\n", open
+    }'
+}
+
+cmd_show() {
+  need_plan; need_id "${1:-}"
+  awk -v id="$1" '{ sub(/\r$/, "") } $0 ~ "^## " id " " {f = 1; print; next} f && /^## T-/ {exit} f {print} END {exit !f}' "$PLAN" \
+    || { echo "ck-lite: $1 is not in the plan" >&2; return 1; }
+}
+
+cmd_criteria() {
+  need_plan; [ "$#" -gt 0 ] || die "criteria needs at least one task ID"
+  for i in "$@"; do need_id "$i"; done
+  awk -v ids="$*" 'BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+    /^## T-/ { t = $2; p = 0 }
+    { sub(/\r$/, "") }
+    /^### Acceptance/ { if (w[t]) { p = 1; print "== " t } next }
+    /^### / { p = 0 }
+    p && /^- \[/ { print }' "$PLAN"
+}
+
+cmd_commands() {
+  [ -f "$ARCH" ] || die "no $ARCH — run /ck-code-lite:start first"
+  awk '/^## Commands/ {f = 1; next} f && /^## / {exit} f && /^- [A-Za-z0-9_:-]+: / {sub(/^- /, ""); print}' "$ARCH"
+}
+
+cmd_context() {
+  need_plan; need_id "${1:-}"
+  [ -f "$ARCH" ] || die "no $ARCH — run /ck-code-lite:start first"
+  three_lines "$1" >/dev/null || { three_lines "$1"; exit 1; }
+  files="$(index | awk -F'\t' -v id="$1" '$1 == id { print $9 }')"
+  AROOT="$(dirname "$(dirname "$ARCH")")"
+  echo "== $ARCH"
+  cat "$ARCH"
+  # ## Areas rows: | area | doc | path prefixes, comma-separated |
+  areas="$(awk '/^## Areas/ {f = 1; next} f && /^## / {exit}
+    f && /^\| / && !/^\|[- |]+\|$/ { split($0, c, "|"); a = c[2]; d = c[3]; p = c[4]
+      gsub(/^[ \t`]+|[ \t`]+$/, "", a); gsub(/^[ \t`]+|[ \t`]+$/, "", d); gsub(/[ \t`]/, "", p)
+      if (a != "" && a != "Area") print a "\t" d "\t" p }' "$ARCH")"
+  if [ -n "$areas" ]; then
+    if [ -z "$files" ]; then
+      echo "== areas: none matched — $1 has no files: list (areas: $(printf '%s\n' "$areas" | cut -f1 | paste -sd, -))"
+    else
+      printf '%s\n' "$areas" | while IFS="$(printf '\t')" read -r _area doc prefixes; do
+        hit=0
+        oldifs="$IFS"; IFS=','
+        for f in $files; do f="${f# }"; f="${f% }"
+          for p in $prefixes; do [ -n "$p" ] || continue
+            case "$f" in "$p"*) hit=1 ;; esac
+          done
+        done
+        IFS="$oldifs"
+        [ "$hit" = 1 ] || continue
+        path="$doc"; case "$doc" in /*) ;; *) path="$AROOT/$doc" ;; esac
+        if [ -f "$path" ]; then echo; echo "== $doc"; cat "$path"
+        else echo; echo "== $doc — listed under ## Areas but missing; fix the row or create the doc"; fi
+      done
+    fi
+  fi
+  echo; echo "== task $1"
+  cmd_show "$1"
+}
+
+cmd_set() {
+  need_plan
+  to="${1:-}"; shift || true
+  case " $STATUSES " in *" $to "*) [ -n "$to" ] ;; *) false ;; esac || die "status must be one of: $STATUSES"
+  [ "$#" -gt 0 ] || die "set needs at least one task ID"
+  lock
+  for i in "$@"; do need_id "$i"; three_lines "$i" >&2 || exit 1; done
+  for i in "$@"; do
+    from="$(status_of "$i")"
+    mk_tmp
+    awk -v id="$i" -v to="$to" '
+      { sub(/\r$/, "") }
+      $0 ~ "^\\| " id " \\|" { n = split($0, f, "|"); f[4] = " " to " "; s = f[1]; for (k = 2; k <= n; k++) s = s "|" f[k]; print s; next }
+      $0 ~ "^" id " · " { sub(/status: [a-z]+/, "status: " to); print; next }
+      { print }' "$PLAN" >"$tmp" && replace_plan "$tmp"
+    three_lines "$i" || exit 1
+    echo "$i: $from → $to"
+  done
+}
+
+# Appends $2… (comma-joined) to ID's files: list, skipping paths already there.
+add_files() {
+  id="$1"; shift
+  [ "$#" -gt 0 ] || return 0
+  mk_tmp
+  # One argument per path — a path may hold spaces; a comma-joined argument is split on commas.
+  ADD="$(printf '%s\n' "$@")" awk -v id="$id" '
+    function trim(x) { gsub(/^[ \t]+|[ \t]+$/, "", x); return x }
+    BEGIN { add = ENVIRON["ADD"]; gsub(/\n/, ",", add) }
+    { sub(/\r$/, "") }
+    $0 ~ "^" id " · " {
+      if (match($0, / · files: /)) { head = substr($0, 1, RSTART - 1); cur = substr($0, RSTART + RLENGTH) } else { head = $0; cur = "" }
+      if (cur == "—" || cur == "-") cur = ""
+      n = split(cur, c, /, */); for (k = 1; k <= n; k++) if (c[k] != "") have[c[k]] = 1
+      m = split(add, a, ",")
+      for (k = 1; k <= m; k++) { p = trim(a[k]); if (p == "" || (p in have)) continue; have[p] = 1; cur = cur (cur ? ", " : "") p; added++ }
+      print head " · files: " (cur ? cur : "—"); next }
+    { print }
+    END { print added + 0 > "/dev/stderr" }' "$PLAN" >"$tmp" 2>"$tmp.n" && replace_plan "$tmp"
+  ADDED="$(cat "$tmp.n" 2>/dev/null)"; rm -f "$tmp.n"
+}
+
+cmd_files() {
+  need_plan; need_id "${1:-}"; id="$1"; shift
+  [ "$#" -gt 0 ] || die "files needs at least one path"
+  lock; three_lines "$id" >&2 || exit 1
+  ADDED=0; add_files "$id" "$@"
+  echo "$id: files +${ADDED:-0}"
+}
+
+cmd_note() {
+  need_plan; need_id "${1:-}"; id="$1"; shift
+  [ "$#" -gt 0 ] || die "note needs text"
+  lock; three_lines "$id" >&2 || exit 1
+  mk_tmp
+  # Inserts after the last line of an existing ### Notes block, else opens one at the
+  # section's end; blank lines between sections are kept as they were.
+  # One line, always: a newline in the text could forge a header or a meta line.
+  NOTE="- $(date +%F): $(printf '%s' "$*" | tr '\r\n' '  ')" awk -v id="$id" '
+    BEGIN { txt = ENVIRON["NOTE"] }
+    { sub(/\r$/, ""); L[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) { if (L[i] ~ "^## " id " ") { s = i; continue } if (s && L[i] ~ /^## T-/) { e = i - 1; break } }
+      if (!e) e = NR
+      last = e; while (last > s && L[last] ~ /^[ \t]*$/) last--
+      for (i = s + 1; i <= last; i++) if (L[i] ~ /^### Notes/) notes = i
+      if (notes) { ins = last; for (i = notes + 1; i <= last; i++) if (L[i] ~ /^### /) { ins = i - 1; break }
+        while (ins > notes && L[ins] ~ /^[ \t]*$/) ins-- }
+      for (i = 1; i <= NR; i++) { print L[i]
+        if (notes && i == ins) print txt
+        if (!notes && i == last) { print ""; print "### Notes"; print txt } } }' "$PLAN" >"$tmp" && replace_plan "$tmp"
+  three_lines "$id" || exit 1
+  echo "$id: note added"
+}
+
+cmd_done() {
+  need_plan; need_id "${1:-}"; id="$1"; shift
+  lock; three_lines "$id" >&2 || exit 1
+  ADDED=0; add_files "$id" "$@"
+  mk_tmp
+  awk -v id="$id" '
+    { sub(/\r$/, "") }
+    $0 ~ "^## " id " " { f = 1; print; next }
+    f && /^## T-/ { f = 0 }
+    f && /^- \[ \]/ { sub(/^- \[ \]/, "- [x]"); t++ }
+    { print }
+    END { print t + 0 > "/dev/stderr" }' "$PLAN" >"$tmp" 2>"$tmp.n" && replace_plan "$tmp"
+  ticked="$(cat "$tmp.n" 2>/dev/null)"; rm -f "$tmp.n"
+  out="$(trap rm_tmps EXIT; cmd_set "done" "$id")" || { echo "$out"; exit 1; }
+  echo "$out · ticked ${ticked:-0} · files +${ADDED:-0}"
+}
+
+# Removes a mistaken task: its row and its section. Only todo or blocked, and only when no
+# other task needs it — a done task is history, a doing one has work behind it.
+cmd_drop() {
+  need_plan; need_id "${1:-}"; [ "$#" -eq 1 ] || die "drop takes one task ID"
+  lock; three_lines "$1" >&2 || exit 1
+  case "$(status_of "$1")" in todo|blocked) ;; *) echo "ck-lite: $1 is $(status_of "$1") — only a todo or blocked task can be dropped"; exit 1 ;; esac
+  by="$(index | awk -F'\t' -v id="$1" '{ n = split($8, d, ","); for (j = 1; j <= n; j++) if (d[j] == id) printf "%s%s", (c++ ? "," : ""), $1 }')"
+  [ -z "$by" ] || { echo "ck-lite: $by needs $1 — drop or re-plan those first"; exit 1; }
+  mk_tmp
+  awk -v id="$1" '
+    { sub(/\r$/, "") }
+    $0 ~ "^\\| " id " \\|" { next }
+    $0 ~ "^## " id " " { skip = 1; next }
+    skip && /^## / { skip = 0 }
+    !skip { print }' "$PLAN" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' >"$tmp"
+  replace_plan "$tmp"
+  echo "$1: dropped"
+}
+
+cmd_next_id() {
+  need_plan
+  awk '/^(## |\| )?T-[0-9]+/ { s = $0; sub(/^(## |\| )/, "", s); sub(/^T-/, "", s); sub(/[^0-9].*$/, "", s); if (s + 0 > m) m = s + 0 }
+    END { printf "T-%02d\n", m + 1 }' "$PLAN"
+}
+
+cmd_init() {
+  [ "$#" -gt 0 ] || die "init needs a project name"
+  [ -f "$PLAN" ] && die "$PLAN already exists — use ck-lite add"
+  mkdir -p "$(dirname "$PLAN")" || die "cannot create $(dirname "$PLAN")"
+  printf '# PLAN — %s\n\n| ID | Title | Status | Size | Needs |\n|---|---|---|---|---|\n' "$*" >"$PLAN"
+  echo "created $PLAN"
+}
+
+# stdin: task sections in plan-format shape, IDs already assigned (start from ck-lite next-id).
+cmd_add() {
+  need_plan
+  # stdin first: a slow producer must not hold the lock other writers wait on
+  in="$(mktemp "${PLAN}.in.XXXXXX")" || die "mktemp failed"
+  TMPS="$TMPS$in"$'\n'
+  tr -d '\r' >"$in"
+  lock
+  last="$(awk '{ sub(/\r$/, "") } /^## / {exit} /^\|/ {n = NR} END {print n}' "$PLAN")"
+  [ -n "$last" ] || die "$PLAN has no table — it must open with the | ID | Title | Status | Size | Needs | table"
+  existing="$(index | cut -f1 | tr '\n' ' ')"
+  rows="$(awk -v existing="$existing" '
+    BEGIN { n = split(existing, e, " "); for (i = 1; i <= n; i++) { have[e[i]] = 1; v = e[i]; sub(/^T-/, "", v); if (v + 0 > max) max = v + 0 } }
+    /^## T-[0-9]+ / { id = $2; t = $0; sub(/^## T-[0-9]+ /, "", t)
+      v = id; sub(/^T-/, "", v); if (sprintf("T-%02d", v + 0) != id) { print "ERR " id " is over-padded — use ck-lite next-id"; bad = 1 }
+      if (t ~ /\|/) { print "ERR " id " title contains |, which would split its table row"; bad = 1 }
+      if (id in have) { print "ERR " id " already exists in the plan"; bad = 1 }
+      v = id; sub(/^T-/, "", v); if (v + 0 <= max) { print "ERR " id " is not above the highest existing ID — use ck-lite next-id"; bad = 1 }
+      max = v + 0; have[id] = 1; cur = id; title[id] = t; ids[++k] = id; next }
+    cur != "" && meta[cur] == "" && /[^ \t]/ {
+      if ($0 ~ "^" cur " · status: todo · size: [^SM ]") { print "ERR " cur " size must be S or M — split a larger task in two"; bad = 1 }
+      else if ($0 !~ "^" cur " · status: todo · size: (S|M) · needs: .* · files: ") { print "ERR " cur " meta line must follow the header: " cur " · status: todo · size: S|M · needs: … · files: …"; bad = 1 }
+      meta[cur] = $0; next }
+    cur != "" && (/^\| T-[0-9]+ \|/ || /^T-[0-9]+ · /) { print "ERR " cur " body line looks like a plan row or meta line: " $0; bad = 1 }
+    END {
+      if (k == 0) { print "ERR no ## T-NN sections on stdin"; exit 1 }
+      for (i = 1; i <= k; i++) { id = ids[i]; m = meta[id]
+        if (m == "") { print "ERR " id " has no meta line"; bad = 1; continue }
+        split(m, p, " · "); sz = p[3]; sub(/^size: /, "", sz); nd = p[4]; sub(/^needs: /, "", nd)
+        c = nd; gsub(/ /, "", c); if (c != "—" && c != "-" && c != "") { q = split(c, d, ","); for (j = 1; j <= q; j++) if (d[j] == id) { print "ERR " id " needs itself"; bad = 1 } else if (!(d[j] in have)) { print "ERR " id " needs " d[j] ", which does not exist"; bad = 1 } }
+        rows[i] = "| " id " | " title[id] " | todo | " sz " | " ((nd == "-" || nd == "") ? "—" : nd) " |" }
+      if (bad) exit 1
+      for (i = 1; i <= k; i++) print rows[i] }' "$in")" || { printf '%s\n' "$rows" | sed 's/^ERR /ck-lite: /' >&2; exit 1; }
+  mk_tmp
+  { head -n "$last" "$PLAN" | tr -d '\r'; printf '%s\n' "$rows"
+    tail -n +"$((last + 1))" "$PLAN" | tr -d '\r' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+    echo; cat "$in"; } >"$tmp"
+  replace_plan "$tmp"
+  first="$(printf '%s\n' "$rows" | head -1 | awk -F'|' '{gsub(/ /, "", $2); print $2}')"
+  lastid="$(printf '%s\n' "$rows" | tail -1 | awk -F'|' '{gsub(/ /, "", $2); print $2}')"
+  n="$(printf '%s\n' "$rows" | wc -l | tr -d ' ')"
+  if [ "$n" = 1 ]; then echo "added $first"; else echo "added $n tasks ($first … $lastid)"; fi
+}
+
+# Feature groups. A task's group is its `group:` tag; open tasks without one are grouped by the
+# needs links between them and named after their lowest ID (linked-T-04), so an untagged plan
+# still splits into features. A group's scope is its todo tasks plus every todo task they need,
+# transitively — what a run on that group must build, and nothing else.
+# mode list: one line per group · next: the first group (by lowest open ID) with a READY task in
+# its scope that no larger group's scope contains · scope <name>: the scope's IDs, "NONE <why>" when it holds no todo task, "" if unknown.
+groups_awk() {
+  index | awk -F'\t' -v mode="$1" -v want="${2:-}" '
+    function find(x) { while (par[x] != x) x = par[x]; return x }
+    function ready(t,   k, j, d) { if (st[t] != "todo" || !ok[t]) return 0
+      k = split(nd[t], d, ","); for (j = 1; j <= k; j++) if (d[j] != "" && st[d[j]] != "done") return 0
+      return 1 }
+    # fills sc[1..ns] with the scope of group g, pulled[] marks the tasks from outside it
+    function scope(g,   i, t, k, j, d, x) { ns = 0; split("", in_); split("", pulled)
+      for (i = 1; i <= m; i++) { t = ord[i]; if (grp[t] == g && st[t] == "todo") { in_[t] = 1; sc[++ns] = t } }
+      for (i = 1; i <= ns; i++) { k = split(nd[sc[i]], d, ",")
+        for (j = 1; j <= k; j++) { x = d[j]; if (x != "" && st[x] == "todo" && !(x in in_)) { in_[x] = 1; sc[++ns] = x; pulled[x] = 1 } } } }
+    { id[++n] = $1; st[$1] = $5; nd[$1] = $8; gt[$1] = $11; ok[$1] = ($2 == 1 && $3 == 1 && $4 == 1 && $5 == $6) }
+    END {
+      for (i = 1; i <= n; i++) if (st[id[i]] != "done") ord[++m] = id[i]
+      for (i = 1; i <= m; i++) if (gt[ord[i]] == "") par[ord[i]] = ord[i]
+      for (i = 1; i <= m; i++) { t = ord[i]; if (gt[t] != "") continue
+        k = split(nd[t], d, ","); for (j = 1; j <= k; j++) if (d[j] in par) { a = find(t); b = find(d[j]); if (a != b) par[b] = a } }
+      for (i = 1; i <= m; i++) { t = ord[i]
+        if (gt[t] != "") g = gt[t]; else { r = find(t); if (!(r in low)) low[r] = t; g = "linked-" low[r] }
+        grp[t] = g; if (!(g in seen)) { seen[g] = 1; G[++ng] = g }
+        mem[g] = mem[g] (mem[g] ? " " : "") t; cnt[g]++
+        if (st[t] == "doing") dg[g]++; if (ready(t)) rd[g]++ }
+      if (mode == "list") {
+        for (i = 1; i <= ng; i++) { g = G[i]; scope(g); pl = ""
+          for (j = 1; j <= ns; j++) if (sc[j] in pulled) pl = pl (pl ? " " : "") sc[j]
+          printf "%s · open %d · ready %d · doing %d · %s%s\n", g, cnt[g], rd[g], dg[g], mem[g], (pl ? " · pulls " pl : "") }
+        printf "groups %d · open %d\n", ng, m; exit }
+      if (mode == "next") {
+        # a group whose whole scope another group also builds (a scaffold every feature pulls)
+        # gives way to that group, which builds it anyway
+        for (i = 1; i <= ng; i++) { scope(G[i]); S[i] = ns; for (j = 1; j <= ns; j++) { hold[i, sc[j]] = 1; L[i, j] = sc[j] } }
+        for (i = 1; i <= ng; i++) {
+          r = 0; for (j = 1; j <= S[i]; j++) if (ready(L[i, j])) { r = 1; break }
+          if (!r) continue
+          sub_ = 0
+          for (o = 1; o <= ng && !sub_; o++) { if (o == i || S[o] <= S[i]) continue
+            c = 1; for (j = 1; j <= S[i]; j++) if (!((o, L[i, j]) in hold)) { c = 0; break }
+            sub_ = c }
+          if (!sub_) { print G[i]; exit } }
+        exit }
+      if (!(want in seen)) exit
+      scope(want)
+      if (ns == 0) { w = ""; k = split(mem[want], d, " "); for (j = 1; j <= k; j++) w = w (w ? ", " : "") d[j] " " st[d[j]]; print "NONE " w; exit }
+      s = ""; for (j = 1; j <= ns; j++) s = s (s ? " " : "") sc[j]; print s }'
+}
+
+# Lowercase letters, digits and hyphens; linked-… is reserved for the untagged groups.
+is_slug() { case "$1" in linked-*|-*) return 1 ;; [a-z0-9]*) case "$1" in *[!a-z0-9-]*) return 1 ;; esac; return 0 ;; esac; return 1; }
+
+cmd_groups() {
+  need_plan
+  case "${1:-}" in
+    "") groups_awk list ;;
+    --next) groups_awk next ;;
+    *) die "groups takes no argument or --next" ;;
+  esac
+}
+
+cmd_group() {
+  need_plan
+  g="${1:-}"; shift || true
+  case "$g" in -|—) g="" ;; *) is_slug "$g" || die "group name must be lowercase letters, digits and hyphens, like auth or export-csv (linked-… is reserved)" ;; esac
+  [ "$#" -gt 0 ] || die "group needs at least one task ID"
+  lock
+  for i in "$@"; do need_id "$i"; three_lines "$i" >&2 || exit 1; done
+  mk_tmp
+  # Drops any group: segment and puts the new one right before files:, the order plan-format gives.
+  awk -v ids="$*" -v g="$g" '
+    BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+    { sub(/\r$/, "") }
+    /^T-[0-9]+ · / && ($1 in w) {
+      k = split($0, p, " · "); out = p[1]; placed = 0
+      for (i = 2; i <= k; i++) { if (p[i] ~ /^group: /) continue
+        if (p[i] ~ /^files: / && g != "" && !placed) { out = out " · group: " g; placed = 1 }
+        out = out " · " p[i] }
+      if (g != "" && !placed) out = out " · group: " g
+      print out; next }
+    { print }' "$PLAN" >"$tmp" && replace_plan "$tmp"
+  for i in "$@"; do three_lines "$i" || exit 1; done
+  echo "$*: group → ${g:-none}"
+}
+
+cmd_waves() {
+  need_plan
+  next=0; all=0; scope=""; grp=""
+  while [ "$#" -gt 0 ]; do case "$1" in --next) next=1 ;; --all) all=1 ;;
+    # a group name is a lowercase slug, so a flag, an ID or nothing after --group means "detect"
+    --group) case "${2:-}" in ""|-*|T-*) grp="-" ;; *) grp="$2"; shift ;; esac ;;
+    *) need_id "$1"; scope="$scope $1" ;; esac; shift; done
+  if [ "$grp" = - ]; then
+    grp="$(groups_awk next)"
+    [ -n "$grp" ] || { echo "ck-lite: no group has ready work (ck-lite open says what waits)"; return 1; }
+    [ "$next" = 1 ] || echo "Group $grp (detected)"
+  fi
+  if [ -n "$grp" ]; then
+    gs="$(groups_awk scope "$grp")"
+    case "$gs" in "") echo "ck-lite: no group named $grp has open work (ck-lite groups lists them)"; return 1 ;;
+      "NONE "*) echo "ck-lite: group $grp has no todo task — ${gs#NONE }"; return 1 ;; esac
+    scope="$scope $gs"
+  fi
+  [ "$all" = 1 ] || [ -n "$scope" ] || die "waves needs task IDs, --all or --group <name>"
+  index | awk -F'\t' -v scope="$scope" -v all="$all" -v width="$WIDTH" -v next_="$next" '
+    function overlaps(t, w,   k, q, a, b) {
+      q = split(fl[t], a, /, */)
+      for (k = 1; k <= q; k++) if (a[k] != "" && ((w SUBSEP a[k]) in used)) return 1
+      return 0 }
+    { st[$1] = $5; nd[$1] = $8; fl[$1] = $9; ti[$1] = $10; id[++n] = $1; ok[$1] = ($2 == 1 && $3 == 1 && $4 == 1 && $5 == $6) }
+    END {
+      if (all) { for (i = 1; i <= n; i++) if (st[id[i]] == "todo") { S[id[i]] = 1; order[++m] = id[i] } }
+      else { q = split(scope, sc, " "); for (i = 1; i <= n; i++) for (j = 1; j <= q; j++) if (id[i] == sc[j] && !(id[i] in S)) { S[id[i]] = 1; order[++m] = id[i] }
+        for (j = 1; j <= q; j++) if (!(sc[j] in S)) { if (!(sc[j] in st)) why[sc[j]] = "not in the plan"; else why[sc[j]] = "status " st[sc[j]] ", not todo"; bad[sc[j]] = 1; unl[++u] = sc[j] } }
+      for (i = 1; i <= m; i++) { t = order[i]
+        if (!ok[t]) { why[t] = "corrupt — run ck-lite check"; bad[t] = 1; continue }
+        if (st[t] != "todo") { why[t] = "status " st[t] ", not todo"; bad[t] = 1; continue }
+        k = split(nd[t], d, ",")
+        for (j = 1; j <= k; j++) { x = d[j]; if (x == "") continue
+          if (!(x in st)) { why[t] = "needs " x ", not in the plan"; bad[t] = 1 }
+          else if (st[x] != "done" && !(x in S)) { why[t] = "needs " x " (" st[x] "), not in scope"; bad[t] = 1 } } }
+      # anything depending on an excluded task is excluded too
+      do { ch = 0
+        for (i = 1; i <= m; i++) { t = order[i]; if (bad[t]) continue
+          k = split(nd[t], d, ","); for (j = 1; j <= k; j++) if (bad[d[j]] && (d[j] in S)) { why[t] = "needs " d[j] ", which is unschedulable"; bad[t] = 1; ch = 1; break } }
+      } while (ch)
+      left = 0; for (i = 1; i <= m; i++) if (!bad[order[i]]) left++
+      w = 0
+      while (left > 0) { w++; placed = 0
+        for (i = 1; i <= m; i++) { t = order[i]; if (bad[t] || (t in wave)) continue
+          if (placed >= width) break
+          ready = 1; k = split(nd[t], d, ",")
+          for (j = 1; j <= k; j++) { x = d[j]; if (x == "" || st[x] == "done") continue; if (!(x in wave) || wave[x] >= w) { ready = 0; break } }
+          if (!ready || overlaps(t, w)) continue
+          wave[t] = w; placed++; left--; members[w] = members[w] (members[w] ? " " : "") t
+          q = split(fl[t], a, /, */); for (j = 1; j <= q; j++) if (a[j] != "") used[w, a[j]] = 1 }
+        if (placed == 0) { for (i = 1; i <= m; i++) { t = order[i]; if (!bad[t] && !(t in wave)) { why[t] = "dependency cycle"; bad[t] = 1 } } w--; break } }
+      if (next_) { print members[1]; exit }
+      for (x = 1; x <= w; x++) { k = split(members[x], mm, " ")
+        for (j = 1; j <= k; j++) { t = mm[j]
+          printf "%s %s · %s · files: %s%s\n", (j == 1 ? sprintf("Wave %d", x) : sprintf("%" length(sprintf("Wave %d", x)) "s", "")), t, ti[t], (fl[t] ? fl[t] : "—"), (nd[t] ? " · needs: " nd[t] : "") } }
+      for (i = 1; i <= m; i++) { t = order[i]; if (bad[t]) printf "Unschedulable %s — %s\n", t, why[t] }
+      for (i = 1; i <= u; i++) printf "Unschedulable %s — %s\n", unl[i], why[unl[i]]
+      printf "waves %d · scheduled %d · width cap %d\n", w, m - (function_count_bad()), width
+    }
+    function function_count_bad(   i, c) { c = 0; for (i = 1; i <= m; i++) if (bad[order[i]]) c++; return c }'
+}
+
+cmd_check() {
+  need_plan
+  index | awk -F'\t' -v statuses="$STATUSES" '
+    BEGIN { split(statuses, s, " "); for (i in s) okst[s[i]] = 1 }
+    { id[++n] = $1; st[$1] = $5; nd[$1] = $8
+      if ($2 != 1 || $3 != 1 || $4 != 1) { printf "%s: owns %d row / %d header / %d meta line(s), need 1 of each\n", $1, $2, $3, $4; e++ }
+      if ($2 >= 1 && !($5 in okst)) { printf "%s: table status \"%s\" is not one of %s\n", $1, $5, statuses; e++ }
+      if ($4 >= 1 && $5 != $6) { printf "%s: table says %s, meta line says %s\n", $1, $5, $6; e++ }
+      if ($2 >= 1 && $7 != "S" && $7 != "M") { printf "%s: size \"%s\" — only S or M\n", $1, $7; e++ }
+      if ($11 != "" && ($11 !~ /^[a-z0-9][a-z0-9-]*$/ || $11 ~ /^linked-/)) { printf "%s: group \"%s\" — lowercase letters, digits and hyphens only, never linked-…\n", $1, $11; e++ } }
+    END {
+      for (i = 1; i <= n; i++) { k = split(nd[id[i]], d, ","); for (j = 1; j <= k; j++) if (d[j] != "" && !(d[j] in st)) { printf "%s: needs %s, which is not in the plan\n", id[i], d[j]; e++ } }
+      # peel tasks whose needs are all resolved; whatever remains sits on a cycle
+      do { ch = 0; for (i = 1; i <= n; i++) { t = id[i]; if (t in res) continue
+          k = split(nd[t], d, ","); r = 1; for (j = 1; j <= k; j++) if (d[j] != "" && (d[j] in st) && !(d[j] in res)) { r = 0; break }
+          if (r) { res[t] = 1; ch = 1 } } } while (ch)
+      for (i = 1; i <= n; i++) if (!(id[i] in res)) { printf "%s: on a dependency cycle\n", id[i]; e++ }
+      if (e) { printf "ck-lite check: %d defect(s) in %d tasks\n", e, n; exit 1 }
+      printf "ck-lite check: OK — %d tasks\n", n }'
+}
+
+cmd_stats() {
+  need_plan
+  index | awk -F'\t' '{ n++; if ($5 == "done") d++; else o++ } END { printf "tasks %d · done %d · open %d\n", n, d, o; if (o > 40) printf "graduation: %d open tasks — /ck-code:migrate converts this plan to ck-code epics (a notice, never a block)\n", o }'
+  if [ -f "$ARCH" ]; then
+    l="$(wc -l <"$ARCH" | tr -d ' ')"
+    a="$(awk '/^## Areas/ {f = 1; next} f && /^## / {exit} f && /^\| / && !/^\|[- |]+\|$/ && !/^\| *Area *\|/ {c++} END {print c + 0}' "$ARCH")"
+    echo "architecture $l lines · areas $a"
+    [ "$l" -le 150 ] || echo "split: $ARCH is $l lines — move the largest area into docs/areas/<area>.md and list it under ## Areas (/ck-code-lite:start does this in EXTEND mode)"
+  fi
+}
+
+need_git() { git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"; }
+
+cmd_base() {
+  need_git; [ "$#" -eq 2 ] || die "base needs <root> <target>"
+  top="$(git rev-parse --show-toplevel)"; br="$(git rev-parse --abbrev-ref HEAD)"
+  if [ "$top" = "$1" ] && [ "$br" = "$2" ]; then echo "AT-BASE"; return 0; fi
+  echo "DRIFTED — at $top on $br, expected $1 on $2"; return 1
+}
+
+# The main worktree is the first porcelain entry and is never listed: nothing here may touch it.
+cmd_worktrees() {
+  need_git; [ "$#" -eq 1 ] || die "worktrees needs <target>"
+  git worktree prune
+  git worktree list --porcelain | awk '/^worktree /{w = substr($0, 10); n++} /^branch /{b = $2; sub("refs/heads/", "", b); if (n > 1) print b "\t" w}' |
+  while IFS="$(printf '\t')" read -r b w; do
+    ahead="$(git rev-list --count "$1..$b" 2>/dev/null || echo "?")"
+    if [ "$ahead" = 0 ]; then m=merged; else m=unmerged; fi
+    printf '%s\t%s\t%s\t%s ahead\n' "$b" "$w" "$m" "$ahead"
+  done
+}
+
+# Prefers git merge-tree (2.38+), which never touches the index or the working tree. The
+# fallback really merges, so it refuses first when staged work could be lost to the abort.
+# A path the branch changes that is uncommitted here would make the real merge refuse: DIRTY.
+cmd_try_merge() {
+  need_git; [ "$#" -eq 1 ] || die "try-merge needs <branch>"
+  git rev-parse -q --verify "$1^{commit}" >/dev/null || die "no branch or commit named $1"
+  hit="$(comm -12 <(git diff --name-only HEAD..."$1" | sort -u) \
+    <({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u) | paste -sd, -)"
+  if [ -n "$hit" ]; then echo "DIRTY $1 — uncommitted here and changed by the branch: $hit"; return 1; fi
+  git merge-tree --write-tree HEAD "$1" >/dev/null 2>&1; rc=$?
+  case "$rc" in
+    0) r=CLEAN ;;
+    1) r=CONFLICT ;;
+    *) git diff --cached --quiet || die "staged changes present — commit or unstage them before try-merge"
+       [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ] || die "a merge is already in progress"
+       if git merge --no-commit --no-ff "$1" >/dev/null 2>&1; then r=CLEAN; else r=CONFLICT; fi
+       if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then git merge --abort >/dev/null 2>&1; fi ;;
+  esac
+  echo "$r $1"; [ "$r" = CLEAN ]
+}
+
+# its test containers and their volumes outlive the directory otherwise
+wt_free() { "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/ck-lite-qa" docker-free "$1"; }
+
+# >>> ck-wt — keep this block byte-identical in ck-code's ck-worktree.sh and ck-code-lite's ck-lite
+# Claude Code locks each agent worktree "claude agent agent-<id> (pid <N>)" for the life of the
+# session process N, not of the agent: a merged worktree stays locked until the session exits.
+# wt_unlock lifts that lock only when N is gone or is this very session (an ancestor of this
+# shell, whose agents the caller has collected). Any other lock, or one held by another live
+# session, is kept and printed (exit 1). The caller defines wt_free <path> (its docker-free).
+wt_lock_reason() {  # path → prints the lock reason; exit 1 when the worktree is not locked
+  git worktree list --porcelain | awk -v w="$1" '
+    /^worktree /{ c = (substr($0, 10) == w) }
+    c && /^locked/{ r = $0; sub(/^locked ?/, "", r); print r; f = 1 }
+    END { exit !f }'
+}
+wt_ancestor() {  # pid → exit 0 when it is this shell or one of its ancestors
+  local p=$$
+  while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
+    [ "$p" = "$1" ] && return 0
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+  done
+  return 1
+}
+wt_unlock() {  # path → unlocks a lifted claude-agent lock; exit 1 with the reason when kept
+  local r pid
+  r="$(wt_lock_reason "$1")" || return 0
+  case "$r" in "claude agent "*"(pid "*")") ;; *) echo "locked (${r:-no reason})"; return 1 ;; esac
+  pid="${r##*(pid }"; pid="${pid%)}"
+  case "$pid" in ""|*[!0-9]*) echo "locked ($r)"; return 1 ;; esac
+  if kill -0 "$pid" 2>/dev/null && ! wt_ancestor "$pid"; then
+    echo "locked by another live Claude Code session (pid $pid)"; return 1
+  fi
+  git worktree unlock "$1" >/dev/null 2>&1 || { echo "unlock failed"; return 1; }
+}
+# wt_sweep <target> <0|1> — agent worktrees (under .claude/worktrees/) left by earlier runs.
+# One whose branch is 0 commits ahead of <target>, with a clean tree and untouched for 15 min,
+# holds nothing that can be lost: 1 lists it as stale, 0 retires it (lock lifted as above,
+# wt_free, remove, git branch -d). Every other worktree is printed as kept with its reason and
+# never touched — a hand-made worktree outside .claude/worktrees/ is not even listed.
+wt_sweep() {
+  local wts w b g st ahead why n=0 k=0
+  wts="$(git rev-parse --path-format=absolute --git-common-dir)" || return 2
+  wts="$(dirname -- "$wts")/.claude/worktrees"
+  git worktree prune
+  while IFS="$(printf '\t')" read -r w b; do
+    case "$w" in "$wts"/*) ;; *) continue ;; esac
+    why=""
+    # HEAD and its reflog move on every checkout and commit; the index is not read, since a
+    # status (ours below included) can rewrite it
+    g="$(git -C "$w" rev-parse --absolute-git-dir 2>/dev/null)"
+    [ -z "$(find "$g/HEAD" "$g/logs/HEAD" -mmin -15 2>/dev/null)" ] || why="used in the last 15 min"
+    ahead="$(git rev-list --count "$1..$b" 2>/dev/null || echo "?")"
+    [ -n "$why" ] || [ "$ahead" = 0 ] || why="unmerged ($ahead ahead of $1)"
+    # a status that fails prints nothing too — that is never read as clean
+    if [ -z "$why" ]; then
+      st="$(git -C "$w" --no-optional-locks status --porcelain 2>/dev/null)" || why="git status failed"
+      [ -n "$why" ] || [ -z "$st" ] || why="uncommitted changes"
+    fi
+    if [ -n "$why" ]; then echo "kept $b ($w) — $why"; k=$((k + 1)); continue; fi
+    if [ "$2" = 1 ]; then echo "stale $b ($w) — merged into $1, clean"; n=$((n + 1)); continue; fi
+    why="$(wt_unlock "$w")" || { echo "kept $b ($w) — $why"; k=$((k + 1)); continue; }
+    wt_free "$w" >/dev/null 2>&1
+    if ! git worktree remove --force "$w" >/dev/null 2>&1; then
+      echo "kept $b ($w) — remove failed"; k=$((k + 1)); continue
+    fi
+    if git branch -d "$b" >/dev/null 2>&1; then echo "retired $b ($w)"; else echo "retired $w, branch $b kept"; fi
+    n=$((n + 1))
+  done <<EOF
+$(git worktree list --porcelain | awk '/^worktree /{ w = substr($0, 10); n++ } /^branch /{ b = $2; sub("refs/heads/", "", b); if (n > 1) print w "\t" b }')
+EOF
+  if [ "$2" = 1 ]; then echo "sweep: $n stale · $k kept"; else echo "sweep: $n retired · $k kept"; fi
+}
+# <<< ck-wt
+
+cmd_retire() {
+  need_git; [ "$#" -eq 2 ] || die "retire needs <target> <branch>"
+  line="$(cmd_worktrees "$1" | awk -F'\t' -v b="$2" '$1 == b')"
+  [ -n "$line" ] || die "$2 has no linked worktree (the main checkout is never retired)"
+  path="$(printf '%s\n' "$line" | cut -f2)"
+  case "$(printf '%s\n' "$line" | cut -f3)" in merged) ;; *) echo "NOT MERGED — $2 kept at $path"; return 1 ;; esac
+  # 0 commits ahead with uncommitted edits or new unignored files is unfinished work, not a
+  # merged branch. Past this check only ignored files remain — build output — and --force
+  # discards exactly those (and lets a worktree holding a submodule go).
+  st="$(git -C "$path" --no-optional-locks status --porcelain 2>/dev/null)" || { echo "UNREADABLE — git status failed at $path; $2 kept"; return 1; }
+  [ -z "$st" ] || { echo "UNCOMMITTED — $2 has uncommitted changes at $path; kept"; return 1; }
+  # Claude Code's agent lock outlives the agent; a merged, clean worktree has none running
+  why="$(wt_unlock "$path")" || { echo "LOCKED — $2 kept at $path: $why"; return 1; }
+  wt_free "$path" >/dev/null 2>&1
+  git worktree remove --force "$path" || { echo "remove failed — $2 kept at $path"; return 1; }
+  git branch -d "$2" >/dev/null || { echo "worktree removed, branch $2 kept"; return 1; }
+  echo "retired $2 ($path)"
+}
+
+cmd_sweep() {
+  need_git
+  case "$#:${2:-}" in 1:) wt_sweep "$1" 0 ;; 2:--list) wt_sweep "$1" 1 ;; *) die "sweep needs <target> [--list]" ;; esac
+}
+
+# A new worktree's submodules are empty, and N agents cloning each one at once is slow. Each
+# is cloned against the main checkout's copy (--reference, then --dissociate so the worktree
+# never depends on it), then anything left — nested ones, one <root> lacks — the plain way.
+cmd_submodules() {
+  need_git; [ "$#" -eq 1 ] || die "submodules needs <root>"
+  [ -f .gitmodules ] || { echo "submodules: none"; return 0; }
+  git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | while read -r _ p; do
+    if [ -e "$1/$p/.git" ]; then
+      git submodule update --init --reference "$1/$p" --dissociate -- "$p" >/dev/null 2>&1 \
+        || echo "submodules: $p — reference clone failed, falling back"
+    fi
+  done
+  git submodule update --init --recursive >/dev/null 2>&1 || { echo "submodules: FAILED — git submodule update --init --recursive"; return 1; }
+  echo "submodules: ready ($(git submodule status --recursive | wc -l | tr -d ' '))"
+}
+
+case "${1:-}" in
+  open) shift; cmd_open "$@" ;;
+  show) shift; cmd_show "$@" ;;
+  criteria) shift; cmd_criteria "$@" ;;
+  context) shift; cmd_context "$@" ;;
+  commands) shift; cmd_commands "$@" ;;
+  waves) shift; cmd_waves "$@" ;;
+  groups) shift; cmd_groups "$@" ;;
+  group) shift; cmd_group "$@" ;;
+  set) shift; cmd_set "$@" ;;
+  files) shift; cmd_files "$@" ;;
+  note) shift; cmd_note "$@" ;;
+  done) shift; cmd_done "$@" ;;
+  drop) shift; cmd_drop "$@" ;;
+  next-id) shift; cmd_next_id "$@" ;;
+  init) shift; cmd_init "$@" ;;
+  add) shift; cmd_add "$@" ;;
+  check) shift; cmd_check "$@" ;;
+  stats) shift; cmd_stats "$@" ;;
+  base) shift; cmd_base "$@" ;;
+  worktrees) shift; cmd_worktrees "$@" ;;
+  try-merge) shift; cmd_try_merge "$@" ;;
+  retire) shift; cmd_retire "$@" ;;
+  sweep) shift; cmd_sweep "$@" ;;
+  submodules) shift; cmd_submodules "$@" ;;
+  -h|--help|"") sed -n '3,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) die "unknown command: $1 (ck-lite --help)" ;;
+esac

@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# tests/smoke.sh — drives ck-oneshot's bin/ scripts against throwaway projects.
+#
+# Assertions encode references/plan-format.md, references/stack-commands.md and the hand-over
+# contract in skills/shot/SKILL.md: a FAIL means a script and its contract disagree.
+# Bash 3.2, no deps beyond git, awk, sed; the http smoke case needs node and curl.
+
+set -uo pipefail
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)"
+PATH="$ROOT/bin:$PATH"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/ck-shot-smoke.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+PASS=0; FAIL=0
+
+ok()   { printf 'ok      %s\n' "$1"; PASS=$((PASS + 1)); }
+bad()  { printf 'FAIL    %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/        /'; FAIL=$((FAIL + 1)); }
+has()  { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1" "expected to contain: $2"$'\n'"got: $3" ;; esac; }
+lacks(){ case "$3" in *"$2"*) bad "$1" "expected NOT to contain: $2"$'\n'"got: $3" ;; *) ok "$1" ;; esac; }
+eq()   { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected: $2"$'\n'"got:      $3"; }
+
+fresh() {  # new git project in $P, cwd moved there
+  P="$WORK/$1"; mkdir -p "$P" && cd "$P" && git init -q . && git config user.email t@t && git config user.name t
+}
+
+unit() {  # id title size needs group files
+  printf '## %s %s\n\n%s · status: todo · size: %s · needs: %s · group: %s · files: %s\n\n### Acceptance\n- [ ] R1-01 %s works\n\n### Tasks\n- [ ] Implement it\n\n' "$1" "$2" "$1" "$3" "$4" "$5" "$6" "$2"
+}
+
+arch() {  # the run's ARCHITECTURE.md with the given ## Commands lines
+  mkdir -p .ck-oneshot
+  { printf '# ARCHITECTURE — Demo\n\nA demo.\n\n## Stack\n\n- **Language:** TypeScript 5.9 — verified 2026-11-27\n\n## Commands\n\n'
+    printf '%s\n' "$@"; printf '\n## Folder structure\n\nsrc/\n'; } > .ck-oneshot/ARCHITECTURE.md
+}
+
+# ---- greenfield ------------------------------------------------------------------
+echo "=== greenfield ==="
+fresh green; mkdir docs && echo "# PRD" > docs/prd.md && echo "spec" > SPEC.md
+eq  "greenfield: docs only" "GREENFIELD" "$(ck-shot greenfield)"
+echo '{}' > package.json
+has "greenfield: a manifest is an existing project" "EXISTING — manifest: package.json" "$(ck-shot greenfield)"
+rm package.json; mkdir src && echo "x" > src/app.ts
+has "greenfield: source is an existing project" "EXISTING — source files: src/app.ts" "$(ck-shot greenfield)"
+rm -r src; mkdir tasks && : > tasks/PLAN.md
+has "greenfield: a lite plan is an existing project" "EXISTING — a ck-code or ck-code-lite plan" "$(ck-shot greenfield)"
+
+# ---- the run's plan --------------------------------------------------------------
+echo "=== plan ==="
+fresh plan; mkdir .ck-oneshot
+eq  "status: a run directory with nothing in it" "phase: intake" "$(ck-shot status)"
+has "plan: init writes the run's plan" "created .ck-oneshot/PLAN.md" "$(ck-shot plan init Demo 2>&1)"
+[ ! -e tasks/PLAN.md ] && ok "plan: tasks/PLAN.md untouched during the run" || bad "plan: tasks/PLAN.md untouched during the run"
+out="$( { unit T-01 Foundation M — base "package.json, src/index.ts, src/shared/types.ts"
+          for i in 02 03 04 05 06 07 08 09 10 11; do unit "T-$i" "Feature $i" S T-01 "f$i" "src/f$i.ts"; done; } | ck-shot plan add 2>&1)"
+has "plan: add through ck-shot" "added 11 tasks (T-01 … T-11)" "$out"
+eq  "status: blueprinted once the plan exists" "phase: blueprinted" "$(ck-shot status | head -n 1)"
+eq  "owners: disjoint files pass" "OK — 13 paths, one owner each" "$(ck-shot owners)"
+out="$(ck-shot plan waves --all)"
+has "waves: 8 wide by default" "width cap 8" "$out"
+has "waves: the foundation first" "Wave 1 T-01" "$out"
+has "waves: the 9th feature spills to a third wave" "Wave 3 T-10" "$out"
+has "waves: --width widens a wave" "width cap 16" "$(ck-shot plan --width 16 waves --all)"
+has "waves: a bad --width is refused" "--width needs a number" "$(ck-shot plan --width x waves --all 2>&1)"
+has "owner: maps a path to its unit" "src/f04.ts	T-04" "$(ck-shot owner src/f04.ts)"
+has "owner: a ./ path maps too" "./src/index.ts	T-01" "$(ck-shot owner ./src/index.ts)"
+has "owner: an unknown path is UNOWNED" "src/nope.ts	UNOWNED" "$(ck-shot owner src/nope.ts)"
+unit T-12 Clash S T-01 x "src/f02.ts, src/extra.ts" | ck-shot plan add >/dev/null
+out="$(ck-shot owners)"; rc=$?
+has "owners: a shared path names both units" "SHARED src/f02.ts — T-02, T-12" "$out"
+eq  "owners: a shared path exits 1" "1" "$rc"
+ck-shot plan drop T-12 >/dev/null
+
+# ---- verify ----------------------------------------------------------------------
+echo "=== verify ==="
+arch '- install: true' \
+     '- typecheck: printf "src/f03.ts(4,7): error TS2339: nope\nsrc/index.ts:9:1 - error TS1005\n" ; exit 2' \
+     '- build: (none)' \
+     '- lint: printf "%s/src/f05.ts\n  3:1  error  no-undef\n%s/src/f06.ts\n  1:1  warning  x\n" "$PWD" "$PWD"; exit 1'
+out="$(ck-shot verify --install)"; rc=$?
+has "verify: install runs first" "STEP install: true" "$out"
+has "verify: a (none) step is skipped" "STEP build: (none) — skipped" "$out"
+has "verify: a tsc error maps to its unit" "ERROR T-03 src/f03.ts — src/f03.ts(4,7): error TS2339: nope" "$out"
+has "verify: a colon-form error maps to the foundation" "ERROR T-01 src/index.ts" "$out"
+has "verify: an eslint stylish error maps by its file line" "ERROR T-05 src/f05.ts —   3:1  error  no-undef" "$out"
+lacks "verify: a warnings-only file is not an error" "ERROR T-06" "$out"
+has "verify: the verdict names the failed steps" "VERIFY: FAIL — typecheck,lint" "$out"
+eq  "verify: failure exits 1" "1" "$rc"
+has "status: the last verify is kept" "last verify: FAIL typecheck,lint" "$(ck-shot status)"
+arch '- typecheck: echo fine' '- build: echo built' '- lint: (none)'
+has "verify: all green" "VERIFY: PASS" "$(ck-shot verify)"
+arch '- typecheck: echo "boom: nothing points at a file"; exit 3'
+has "verify: an error with no file is shown, unowned" "ERROR UNOWNED (no file named)" "$(ck-shot verify)"
+has "verify: --steps limits the run" "STEP build: (none) — skipped" "$(ck-shot verify --steps build)"
+
+# ---- smoke -----------------------------------------------------------------------
+echo "=== smoke ==="
+arch '- start: echo hello' '- smoke: exit'
+has "smoke: a CLI that exits 0 passes" "SMOKE: PASS — 'echo hello' exited 0" "$(ck-shot smoke)"
+arch '- start: exit 4' '- smoke: exit'
+has "smoke: a CLI that fails fails" "SMOKE: FAIL — 'exit 4' exited 4" "$(ck-shot smoke)"
+arch '- start: sleep 30' '- smoke: exit'
+has "smoke: a CLI that hangs is killed at the deadline" "still running after 2s" "$(ck-shot smoke --deadline 2)"
+arch '- start: echo x'
+has "smoke: no smoke line is a library" "SMOKE: NONE" "$(ck-shot smoke)"
+arch '- start: echo x' '- smoke: ftp://x'
+has "smoke: an unknown probe is refused" "must be an http(s) URL, exit or (none)" "$(ck-shot smoke 2>&1)"
+if command -v node >/dev/null && command -v curl >/dev/null; then
+  PORT=$((40000 + $$ % 20000))
+  arch "- start: node -e \"require('http').createServer((q,r)=>{r.statusCode=q.url==='/bad'?500:200;r.end('ok')}).listen($PORT,'127.0.0.1')\"" "- smoke: http://127.0.0.1:$PORT/"
+  has "smoke: a server that answers passes" "SMOKE: PASS — http://127.0.0.1:$PORT/ answered 200" "$(ck-shot smoke --deadline 15)"
+  sleep 1
+  eq  "smoke: the server is stopped afterwards" "000" "$(curl -s -o /dev/null -m 1 -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null)"
+  arch "- start: node -e \"require('http').createServer((q,r)=>{r.statusCode=500;r.end()}).listen($PORT,'127.0.0.1')\"" "- smoke: http://127.0.0.1:$PORT/"
+  has "smoke: a 500 fails" "answered 500" "$(ck-shot smoke --deadline 15)"
+  sleep 1
+  arch '- start: node -e "process.exit(3)"' "- smoke: http://127.0.0.1:$PORT/"
+  has "smoke: a server that dies before answering fails" "exited (3) before answering" "$(ck-shot smoke --deadline 15)"
+  arch "- start: node -e \"console.error('Error: listen EPERM: operation not permitted 127.0.0.1:$PORT'); process.exit(1)\"" "- smoke: http://127.0.0.1:$PORT/"
+  out="$(ck-shot smoke --deadline 15)"; rc=$?
+  has "smoke: a sandbox-refused port is BLOCKED, not FAIL" "SMOKE: BLOCKED" "$out"
+  eq  "smoke: BLOCKED exits 3" "3" "$rc"
+else
+  echo "skip    smoke: http cases need node and curl"
+fi
+
+# ---- hand-over -------------------------------------------------------------------
+echo "=== handover ==="
+arch '- test: npm run test' '- build: npm run build' '- lint: (none)'
+mkdir -p .ck-oneshot/areas && printf '# Api\n\nThe API.\n' > .ck-oneshot/areas/api.md
+ck-shot plan "done" T-01 >/dev/null
+out="$(ck-shot handover 2>&1)"
+has "handover: reports the move" "handed over — tasks/PLAN.md, docs/ARCHITECTURE.md" "$out"
+[ -f tasks/PLAN.md ] && [ -f docs/ARCHITECTURE.md ] && ok "handover: lite layout written" || bad "handover: lite layout written"
+[ -f docs/areas/api.md ] && ok "handover: area docs moved" || bad "handover: area docs moved"
+[ ! -e .ck-oneshot ] && ok "handover: run directory removed" || bad "handover: run directory removed"
+[ ! -e tasks/VERSION.md ] && [ ! -d docs/architecture ] && ok "handover: nothing marks a ck-code project" || bad "handover: nothing marks a ck-code project"
+has "handover: the plan is lite-valid" "OK — 11 tasks" "$(CK_LITE_PLAN=tasks/PLAN.md ck-shot-plan check)"
+eq  "status: handed over" "phase: handed-over (tasks/PLAN.md)" "$(ck-shot status)"
+mkdir .ck-oneshot && : > .ck-oneshot/PLAN.md && : > .ck-oneshot/ARCHITECTURE.md
+has "handover: refuses to overwrite a plan" "tasks/PLAN.md already exists" "$(ck-shot handover 2>&1)"
+
+# ---- the vendored writer ---------------------------------------------------------
+echo "=== vendored copies ==="
+LITE="$ROOT/../ck-code-lite/bin/ck-lite"
+if [ -f "$LITE" ]; then
+  cmp -s "$LITE" "$ROOT/bin/ck-shot-plan" && ok "ck-shot-plan is byte-identical to ck-code-lite's ck-lite" \
+    || bad "ck-shot-plan is byte-identical to ck-code-lite's ck-lite" "copy ck-code-lite/bin/ck-lite over bin/ck-shot-plan"
+else
+  echo "skip    vendored copy: ck-code-lite is not checked out beside this plugin"
+fi
+
+echo
+echo "passed $PASS · failed $FAIL"
+[ "$FAIL" -eq 0 ]

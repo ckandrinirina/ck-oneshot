@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] — 2026-11-27
+
+### Added
+- **shot**: builds a new project in one run from its documents (spec, PRD, architecture, API description, design doc or an idea). Parallel `doc-reader`s digest the docs, a `researcher` pins current versions and idioms, one blueprint fixes every shared contract and gives each file one owning unit, one question gates the build, wave 0 writes the foundation, and waves of up to 8 `unit-builder`s (no Bash) build in the same checkout. Each wave is verified once (install, typecheck, build, lint), errors go to the owning unit's `fixer`, a `spec-checker` traces every requirement, and the run ends with a boot smoke and a hand-over in ck-code-lite's layout. Resumes a stopped run.
+- **Model per unit**: Haiku, Sonnet or Opus chosen in the blueprint by difficulty, one tier up on a failed fix round.
+- **Engines**: `--workflow` runs each wave as the `shot-wave` dynamic workflow (schema-checked, retried, resumable); `--team` lets agent teams settle an open cross-layer contract before wave 0.
+- **ck-shot**: `status`, `greenfield`, `plan`, `owners`, `owner`, `verify`, `smoke`, `handover`. `ck-shot-plan` is a byte copy of ck-code-lite's `ck-lite` (1.27.0). `smoke` reports `BLOCKED` (exit 3), not a failure, when the Claude Code sandbox refuses to open a local port, and the skill never disables the sandbox to get around it.
+- **report**: files a ck-oneshot bug with the shared reporter, after your yes.
+- **mod**: ck-code-lite's cost guard, no AI attribution in a run's commits, and the update check.
