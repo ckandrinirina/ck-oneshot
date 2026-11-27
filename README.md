@@ -31,10 +31,31 @@ verifies them against the project's own tests (see [Issue runs](#issue-runs)).
 /ck-oneshot:shot --yes                   # no question: take every recommendation (headless runs)
 /ck-oneshot:shot --workflow              # waves as a resumable dynamic workflow (≥ 20 units)
 /ck-oneshot:shot --team                  # agent teams settle an open cross-layer contract first
+/ck-oneshot:shot docs/prd.md https://claude.ai/design/p/<id>   # build the UI from a Claude Design project
 ```
 
 Run it again in the same folder to resume a run that stopped: every phase and every wave
 leaves a mark, and nothing finished is redone.
+
+## Claude Design
+
+Already designed the app in [claude.ai/design](https://claude.ai/design)? Give the shot its
+link: in the arguments, or as a line in any source document (`Design:
+https://claude.ai/design/p/<id>`). The shot caches the project into `docs/design-system/`
+(ck-code-lite's format, read-only, nothing changed in your design) before the blueprint, then:
+
+- the blueprint maps every UI unit to the screen and component cards it ports, and shows the
+  design at the gate;
+- the foundation writes every design token once, with the shared layout and components;
+- builders port their cards exactly (markup, copy, every CSS value, every state), and a
+  card-by-card review before the last fix round sends each difference back to its unit.
+
+A design system and a regular design project can be linked together. A design already cached
+by `/ck-code-lite:design` is used as it is. Pixel-level render-and-diff checks run later in
+`/ck-code-lite:build`, which finds the same cache already linked. A link that cannot be cached
+(no Claude Design access in the session, an unknown project) is asked about at the gate; with
+`--yes` the run stops rather than build without it. Figma links are named in the report for
+`/ck-code-lite:design <url>`.
 
 ## Issue runs
 
