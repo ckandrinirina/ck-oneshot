@@ -141,7 +141,8 @@ T-09 screens: no card · components: no card — built from tokens
 
 ## The unit prompt's design lines
 
-Every UI unit's prompt gains, after `Conventions:`:
+`ck-shot brief` adds them to every UI unit's brief (the unit's design-map line, the cache path
+and `tokensPath` from the manifest), under `## Design`:
 
 ```
 Design: <absolute path of docs/design-system> · tokens: <tokensPath>

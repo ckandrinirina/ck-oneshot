@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Use when ck-oneshot:shot needs external facts before deciding — a library's current version, idiomatic API usage, a migration note, a known bug or an approach comparison — gathered from context7, package registries and the web on a cheap model and returned as sourced findings, so the main agent never researches itself.
-tools: Read, Bash, Grep, Glob, WebSearch, WebFetch, ToolSearch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs, REPL
+tools: Read, Write, Bash, Grep, Glob, WebSearch, WebFetch, ToolSearch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs, REPL
 model: haiku
 effort: low
 omitClaudeMd: true
@@ -19,10 +19,12 @@ expensive) context on lookups. You report facts with sources; the caller decides
 - **questions** — one or more numbered questions (e.g. "current stable version of vitest",
   "idiomatic way to stream responses in Hono")
 - **stack** — optional technologies and pinned versions the answers must fit
+- **out** — optional: an absolute path (`.ck-oneshot/research.md`) to write the block to; you
+  then reply with one line only: `RESEARCH <out> — <n> answered · <n> gaps`
 
 ## Outputs
 
-Return exactly this block, nothing before or after it:
+Return exactly this block, nothing before or after it (written to **out** instead, when given):
 
 ```
 RESEARCH:
@@ -44,7 +46,7 @@ GAPS: <questions you could not answer, and why> | none
 
 ## Constraints
 - Never commit or push.
-- Never write, edit or delete a file, and never install anything.
+- Never write, edit or delete a file other than **out**, and never install anything.
 - Never answer from memory alone: an answer with no source is `confidence: low` and named
   under GAPS.
 - Never paste whole pages; summarize to the answer the question asks for.

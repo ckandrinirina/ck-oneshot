@@ -3,7 +3,26 @@
 Builders run at the same time, in one checkout, with no Bash. They cannot ask each other
 anything, so everything two units must agree on is decided here, once, by the orchestrator, and
 written by wave 0 before any builder starts. A wrong guess here costs one line; the same guess
-made by eight builders costs a fix round.
+made by eight builders costs a fix round. The `ck-oneshot:blueprinter` agent does it, so the
+orchestrator's context never holds the documents.
+
+## Steps — the blueprinter, in order
+
+1. Settle the stack (the research file; pin anything chosen now yourself, by
+   [stack-research.md](../../../references/stack-research.md)).
+2. Write `.ck-oneshot/ARCHITECTURE.md` from
+   [architecture-template.md](../../../references/architecture-template.md): intro, `## Stack`,
+   `## Commands` ([stack-commands.md](../../../references/stack-commands.md)), `## Folder
+   structure`, `## Decisions` (every assumption with its reason), `## Conventions`, and
+   `## Areas` + `.ck-oneshot/areas/*.md` for large layers. Core ≤ 150 lines.
+3. Write the units: `ck-shot plan init "<project name>"`, then sections on stdin to
+   `ck-shot plan add` (IDs from `ck-shot plan next-id`). T-01 is the foundation.
+4. `ck-shot owners` until `OK`. `ck-shot plan check` must print `OK`.
+5. Write `.ck-oneshot/models` (one tier per unit, with the reason) and `.ck-oneshot/contracts`.
+   With a design, write `.ck-oneshot/design-map` and the `## Design` line
+   ([design.md § Blueprint](design.md#blueprint-and-the-design-map)).
+6. `ck-shot plan waves --all` — the wave picture for the gate (8 wide; `--width 16` before
+   `waves` with the workflow engine).
 
 ## What it decides
 
@@ -69,8 +88,14 @@ All under `.ck-oneshot/` (gitignored by wave 0, removed by the hand-over):
 | `PLAN.md` | Phase 3 | the units, through `ck-shot plan` |
 | `models` | Phase 3 | the model tier per unit |
 | `design-map` | Phase 3 | with a design: the cards each UI unit ports ([design.md](design.md)) |
+| `digests/<prefix>.md` | Phase 2 | one doc-reader digest per large document |
+| `research.md` | Phase 2 | the researcher's pinned versions and idioms |
+| `contracts` | Phase 3 | the files T-01 writes that other units import, one per line |
+| `contract-changes` | Phase 6 | `<path>: <change> (<T-NN>)` for each contract request applied |
+| `briefs/T-NN.md` | Phases 5–7 | each unit's brief (`ck-shot brief`) — what its prompt points at |
+| `verdicts/T-NN[.fix].md` | Phases 5–7 | each builder's and fixer's verdict (`ck-shot verdicts`) |
 | `approved` | Phase 4 | the gate's answer and the engine |
 | `engine` | Phase 4 | `agents`, `workflow` or `team` |
 | `wave0` | Phase 5 | the foundation commit |
 | `built` | Phase 6 | the last wave's commit |
-| `logs/` | Phases 5–7 | `ck-shot verify` and `smoke` logs |
+| `logs/` | Phases 5–7 | `ck-shot verify` and `smoke` logs; `logs/errors`, the last verify's error lines |

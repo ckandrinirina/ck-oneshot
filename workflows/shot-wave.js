@@ -9,9 +9,10 @@ export const meta = {
 }
 
 // args: { wave: number, units: [{ id, model, prompt }] }
-// Each prompt is complete and uses absolute paths only: ${CLAUDE_PLUGIN_ROOT} is empty in a
-// workflow's agents. The script writes nothing shared — install, verify, plan and commit stay
-// with the orchestrator between two calls.
+// Each prompt is the two-line unit prompt naming an absolute brief path (${CLAUDE_PLUGIN_ROOT}
+// is empty in a workflow's agents). Builders write their verdicts to the files their briefs
+// name; the script returns statuses only, so the orchestrator's context never holds a verdict.
+// It writes nothing shared — install, verify, plan and commit stay with the orchestrator.
 
 const VERDICT = {
   type: 'object',
@@ -48,7 +49,7 @@ const first = await parallel(units.map(u => () => build(u, u.model || 'sonnet'))
 first.forEach((v, i) => { verdicts[units[i].id] = v; tier[units[i].id] = units[i].model || 'sonnet' })
 
 // A blocked unit asks a question only the orchestrator can settle: never retried here.
-// A partial or empty one gets one more pass, one model tier up, with its own first verdict.
+// A partial or empty one gets one more pass, one model tier up, pointed at its verdict file.
 phase('Retry')
 const again = units.filter(u => { const v = verdicts[u.id]; return !v || v.status === 'partial' })
 if (again.length) {
@@ -56,16 +57,19 @@ if (again.length) {
   const second = await parallel(again.map(u => () => {
     const v = verdicts[u.id]
     const extra = v
-      ? `\n\nA first pass left this unit partial. Its verdict: ${JSON.stringify(v)}. Finish every stub and criterion; files it wrote are already on disk.`
+      ? '\n\nA first pass left this unit partial; its verdict is in your verdict file. Finish every stub and criterion; files it wrote are already on disk.'
       : '\n\nA first pass returned no verdict. Read any of your files already on disk and finish the unit.'
     return build(u, UP[tier[u.id]] || 'opus', extra)
   }))
   second.forEach((v, i) => { if (v) { verdicts[again[i].id] = v; tier[again[i].id] = UP[tier[again[i].id]] || 'opus' } })
 }
 
+const status = {}
+units.forEach(u => { status[u.id] = verdicts[u.id] ? verdicts[u.id].status : null })
+
 return {
   wave,
-  verdicts,
+  status,
   tiers: tier,
   missing: units.filter(u => !verdicts[u.id]).map(u => u.id),
 }

@@ -15,14 +15,20 @@ fixing their own files at the same time, so you stay inside yours.
 
 ## Inputs
 
-- The unit ID, its `files:` and its acceptance criteria
-- The error lines mapped to those files (`ERROR T-NN <path> — <line>`), and the log paths
-- The contract file paths and `## Stack`
+- The unit ID and its **brief** (`.ck-oneshot/briefs/T-NN.md`): its section with `files:` and
+  acceptance criteria, the contracts, `## Stack`, `## Conventions`, the builder-contract path,
+  and — a UI unit of a run with a Claude Design project — the `Design:` and `Cards:` lines
+- **Errors** — `grep '^ERROR <T-NN> ' <absolute path of .ck-oneshot/logs/errors>` (the lines
+  `ck-shot verify` mapped to your files), the full step logs beside it, and any lines the prompt
+  adds (`MISSING`, `PARTIAL`, `STUB`, `DESIGN`, a smoke failure)
+- **Unowned** — instead of a unit, the prompt may name `UNOWNED` and the files it lists: those
+  files are then yours and the brief is none; read the contracts they import
 - One **check command** you may run, narrowed to your files when the tool allows it
   (`npx tsc --noEmit -p .`, `npx eslint <files>`, `cargo check`, `python -m py_compile <files>`)
-- A UI unit of a run with a Claude Design project: the `Design:` and `Cards:` lines, the
-  builder-contract path, and any `DESIGN` lines (a difference between a card and the code) —
-  fix those by porting the card under the contract's § Design, never by restyling from memory
+- **Verdict file** — `.ck-oneshot/verdicts/<T-NN>.fix.md` (`UNOWNED.fix.md`)
+
+A `DESIGN` line (a difference between a card and the code) is fixed by porting the card under
+the builder contract's § Design, never by restyling from memory.
 
 ## Procedure
 
@@ -32,9 +38,12 @@ fixing their own files at the same time, so you stay inside yours.
    an empty `catch`) unless the error is a false positive you name in `note`.
 3. Run the check command once; read only the lines about your files. Errors in a peer's file are
    not yours. At most 3 fix-and-check rounds.
-4. Return the verdict.
+4. Write the verdict to your verdict file (overwrite it), then reply with one line:
+   `<T-NN> <status> — verdict in <verdict file>`.
 
 ## Outputs
+
+The verdict file holds exactly this block:
 
 ```
 unit:              <T-NN>
@@ -48,7 +57,7 @@ note:              <one line, or ->
 
 ## Constraints
 
-- Write only your unit's `files:`. A fix that needs a contract change or a new dependency goes
+- Write only your unit's `files:`, and your verdict file. A fix that needs a contract change or a new dependency goes
   in `contract_requests` / `deps_needed`.
 - Run only the check command you were given — never an install, a git command, a server, the
   full build or a test suite.

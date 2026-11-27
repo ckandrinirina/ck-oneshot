@@ -22,30 +22,40 @@ Agent({ subagent_type: "ck-oneshot:unit-builder", model: "<tier from .ck-oneshot
         description: "<T-NN> <title>", prompt: <the unit prompt> })
 ```
 
-No `isolation`: units own disjoint files and builders cannot run git. A verdict with
-`status: partial` is retried once, one tier up, in the next message, with its first verdict
-appended to the prompt.
+No `isolation`: units own disjoint files and builders cannot run git. A unit whose verdict is
+`partial` is retried once, one tier up, in the next message (SKILL Phase 6 step 3).
 
 ## The unit prompt (every engine)
 
+`ck-shot brief <IDs>` writes each unit's brief and prints `BRIEF T-NN <path>`. The prompt is
+two lines, never more — everything else is in the brief:
+
 ```
-Unit: <T-NN> — <title>
-Section:
-<ck-shot plan show T-NN, verbatim>
-Requirements: <the digest lines of the IDs its criteria cite>
-Contracts: <absolute paths of T-01's contract files and the app entry>
-Stack:
-<## Stack lines with idiom bullets>
-Conventions:
-<## Conventions lines>
-<UI units with a design only — Design: <absolute docs/design-system path> · tokens: <tokensPath>
-Cards: <the unit's line from .ck-oneshot/design-map>>
-Builder rules: <absolute path of builder-contract.md>
-Root: <absolute repository path>
-<Contract changes since wave 0: one line each, only those this unit imports — omit when none>
+Unit <T-NN> — <title>. Brief: <the BRIEF path>
+Read the brief first; write your verdict to the file it names and reply with one line.
 ```
 
-The `builder-contract.md` path is this skill's base directory + `references/builder-contract.md`.
+The brief carries the section, the requirement lines, the contracts and the contract changes
+since wave 0, `## Stack`, `## Conventions`, the design lines, the issue path in an issue run,
+and the builder-contract path. Extra lines for one unit (a retry, a blocked answer, an
+approved design departure) go in with `ck-shot brief <ID> --note "<line>"`, never in the prompt.
+
+## Fixers
+
+One `ck-oneshot:fixer` per unit with `ERROR` lines, in one message, `model:` the unit's tier
+(one tier up from round 2):
+
+```
+Unit <T-NN>. Brief: <the brief path>
+Errors: grep '^ERROR <T-NN> ' <root>/.ck-oneshot/logs/errors (logs beside it)
+Check: <one command narrowed to the unit's files>
+Verdict file: <root>/.ck-oneshot/verdicts/<T-NN>.fix.md
+<only spec-check, design-check or smoke lines for this unit, pasted — omit when none>
+```
+
+`UNOWNED` lines → one fixer with `Unit UNOWNED. Files: <the paths they name>` in place of the
+brief line, and `UNOWNED.fix.md`. After the round, `ck-shot verdicts <IDs>` shows the fix
+statuses, deps and contract requests — converge them as after a wave.
 
 ## `workflow` — `workflows/shot-wave.js`
 
@@ -55,13 +65,15 @@ One `Workflow` call per wave, by name, never as an inline script:
 Workflow({ name: "shot-wave", args: { wave: <n>, units: [{ id: "T-04", model: "sonnet", prompt: "<the unit prompt>" }, …] } })
 ```
 
-- **Args** — `wave`, and `units`: each `{id, model, prompt}`. Prompts carry absolute paths
-  only: `${CLAUDE_PLUGIN_ROOT}` is empty in a workflow's agents.
-- **Returns** — `{wave, verdicts: {T-NN: verdict|null}, tiers: {T-NN: model}, missing: [T-NN]}`.
-  The verdict has the `unit-builder` shape. Partial units were already retried one tier up.
+- **Args** — `wave`, and `units`: each `{id, model, prompt}` — the two-line unit prompt, whose
+  brief path is absolute (`${CLAUDE_PLUGIN_ROOT}` is empty in a workflow's agents).
+- **Returns** — `{wave, status: {T-NN: done|partial|blocked|null}, tiers: {T-NN: model},
+  missing: [T-NN]}` — never the verdicts themselves: they are on disk, read with
+  `ck-shot verdicts`. Partial units were already retried one tier up.
 - **Fallback** — a unit under `missing`, or a run that fails, is dispatched inline with the
-  `agents` engine. A resumed run replays cached verdicts without re-writing files: `ls` every
-  `files_written` path before trusting one.
+  `agents` engine. A resumed run replays cached results without re-writing files:
+  `ck-shot verdicts` names a `MISSING` verdict file, and `ls` every path it lists before
+  trusting one.
 - Before the call, one line: units, tiers, agent count. After it: the run id.
 
 ## `team` — agent teams for an open cross-layer contract

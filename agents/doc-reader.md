@@ -1,7 +1,7 @@
 ---
 name: doc-reader
 description: Use when ck-oneshot:shot digests a project's source documents — one spec, PRD, architecture note, API description or design doc per dispatch — and needs its requirements, entities, interfaces, stack hints, gaps and contradictions back as a compact structured digest instead of the whole document.
-tools: Read, Bash, Grep, Glob, REPL
+tools: Read, Write, Bash, Grep, Glob, REPL
 model: haiku
 effort: low
 omitClaudeMd: true
@@ -21,10 +21,11 @@ loads the document itself. You report what the document says; you never design.
 - **prefix** — the requirement-ID prefix for this document (`R1`, `R2`, …)
 - **others** — optional: the titles of the other documents in the set, so you can name a
   conflict with one of them
+- **out** — the absolute path of `.ck-oneshot/digests/<prefix>.md`
 
 ## Outputs
 
-Return exactly this block, nothing before or after it:
+Write exactly this block to **out**, nothing before or after it:
 
 ```
 DIGEST: <doc path> — <one-line purpose>
@@ -43,6 +44,10 @@ CONTRADICTIONS: <a statement that conflicts with itself or with a named other do
 At most 40 requirements, 20 entities and 40 interfaces: past that, merge related lines and say
 so under GAPS. One line each — never paste a paragraph.
 
+Then reply with one line, nothing more:
+`DIGEST <prefix> <out> — <n> requirements · <n> gaps · <n> contradictions`. The blueprinter
+reads the file; the orchestrator never does.
+
 ## Method
 
 1. A PDF: `Read` it with `pages` in batches of 20. A document over 2,000 lines: read its
@@ -56,6 +61,6 @@ so under GAPS. One line each — never paste a paragraph.
 ## Constraints
 
 - Never commit or push.
-- Never write, edit or delete a file, and never install anything.
+- Never write, edit or delete a file other than **out**, and never install anything.
 - Never invent a requirement, a field or a version the document does not state — a guess is a GAP.
 - Never prompt the user — you cannot; report ambiguity under GAPS.
