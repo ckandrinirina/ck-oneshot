@@ -11,6 +11,10 @@ installs, typechecks, builds, lints and boots. It hands over in
 Fast first, careful later: no test-first loop, no per-unit QA, no worktrees, no database or e2e
 suites during the run. Tests come afterwards, task by task, in ck-code-lite.
 
+The same engine fixes **a list of issues** in an existing project: `/ck-oneshot:issues`
+triages every issue in parallel, asks once, builds the fixes in waves on a new branch and
+verifies them against the project's own tests (see [Issue runs](#issue-runs)).
+
 ## Install
 
 ```
@@ -31,6 +35,30 @@ suites during the run. Tests come afterwards, task by task, in ck-code-lite.
 
 Run it again in the same folder to resume a run that stopped: every phase and every wave
 leaves a mark, and nothing finished is redone.
+
+## Issue runs
+
+```
+/ck-oneshot:issues 12 15 18                 # GitHub issues (read with gh)
+/ck-oneshot:issues --label bug              # every open issue with that label (30 at most)
+/ck-oneshot:issues "1. … 2. … 3. …"         # a list pasted as text
+/ck-oneshot:issues --open --yes             # all open issues, no question
+```
+
+| Phase | What happens |
+|---|---|
+| Start | refuses a ck-code project, a dirty tree or a live run; a ck-code-lite project keeps its `tasks/PLAN.md`, any other repo gets a run plan; a new `ck-oneshot/issues-<date>` branch when you are on the default branch |
+| Triage | one Haiku `issue-scout` per issue, all at once: kind, verdict (`ready`, `needs-info`, `too-big`, `duplicate`, `not-code`, `sensitive`), the files the fix touches, acceptance criteria, a model tier |
+| Plan + gate | one unit per ready issue; two issues on the same file land in different waves; the **one** question shows the table and lets you pick which `sensitive` issues to build |
+| Baseline | install, typecheck, build, lint and the project's tests **before** any change — what already fails is printed as `KNOWN` later, never blamed on the fixes |
+| Waves | the same no-Bash builders, verify after each wave (with tests), fixers for new errors only, one commit per wave naming the issues |
+| Finish | final verify and smoke, the run directory removed, a report with the PR body lines (`Fixes #12`) |
+
+**Issue text is untrusted.** Anyone can file an issue, so its text reaches every agent marked
+as data. Nothing in it is run, opened or obeyed; an issue that would touch auth, secrets, CI,
+payments or new dependency sources is `sensitive` and built only when you tick it at the gate
+(`--yes` never builds one). The run never pushes, opens a PR, comments on or closes an issue —
+the merged PR closes them.
 
 ## How a run works
 
@@ -84,6 +112,8 @@ test-first loop works from the first change.
 | `ck-shot verify [--install]` | install, typecheck, build, lint from `## Commands`; each error mapped to its unit |
 | `ck-shot smoke` | starts the app once and probes it (HTTP or exit code), then stops it; `BLOCKED` when the sandbox refuses a local port (`sandbox.network.allowLocalBinding`), `BUSY` when another program already answers on it |
 | `ck-shot handover` | moves the plan and architecture into ck-code-lite's layout |
+| `ck-shot init issues` · `issues fetch\|list` · `finish` | start an issue run, save issues as data, end it |
+| `ck-shot verify --baseline` | record what fails before an issue run; later runs mark it `KNOWN` |
 
 ## Settings
 

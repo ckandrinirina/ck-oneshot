@@ -32,6 +32,7 @@ Run state: !`ck-shot status 2>/dev/null || echo "phase: unknown — ck-shot not 
 
 ## PHASE 0: RESUME OR START
 
+- `mode: issues` → an issue run is in progress here: point to `/ck-oneshot:issues` and stop.
 - `phase: none` → Phase 1.
 - `phase: handed-over` → the run is finished; point to `/ck-code-lite:start <change>` and stop.
 - Any other phase → **resume**: say `Resuming one-shot at <phase>.` and jump to that phase's
