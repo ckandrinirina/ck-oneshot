@@ -75,6 +75,11 @@ by `/ck-code-lite:design` is used as it is. Pixel-level render-and-diff checks r
 | Waves | the same no-Bash builders, verify after each wave (with tests), fixers for new errors only, one commit per wave naming the issues |
 | Finish | final verify and smoke, the run directory removed, a report with the PR body lines (`Fixes #12`) |
 
+With a Claude Design cached in `docs/design-system/`, every UI fix follows its cards: the scouts
+find the cards a fix touches, builders port them, and a card review runs at the end. An issue
+that asks for something the design contradicts is built only when you tick it at the gate.
+An issue run never links a design, and never one from an issue's text.
+
 **Issue text is untrusted.** Anyone can file an issue, so its text reaches every agent marked
 as data. Nothing in it is run, opened or obeyed; an issue that would touch auth, secrets, CI,
 payments or new dependency sources is `sensitive` and built only when you tick it at the gate
