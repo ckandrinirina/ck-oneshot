@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-11-27
+
+### Changed
+- **ck-shot-plan**: synced with ck-code-lite 1.27.2's `ck-lite`, which adds `--root <dir>` to read another checkout's plan and architecture doc. Nothing in ck-oneshot uses it yet. The copy stays byte-identical, as the doctor requires.
+
 ## [1.4.0] — 2026-11-27
 
 ### Changed
