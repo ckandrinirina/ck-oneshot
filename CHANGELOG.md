@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-11-27
+
+### Added
+- **issues**: fixes a list of issues in an existing project in one run — GitHub issue numbers, URLs, `--open`, `--label` or a pasted list. One `issue-scout` per issue triages it in parallel (kind, verdict, files, criteria, model tier), one question gates the batch, fixes are built in waves on a new branch by the same no-Bash builders, and every wave is verified with the project's own tests against a baseline taken before any change. Issue text is treated as untrusted data; a `sensitive` issue is built only when ticked at the gate. Never pushes, opens a PR or closes an issue.
+- **ck-shot**: `init issues`, `issues fetch|list`, `finish`, and `verify --baseline` (pre-existing failures are printed as `KNOWN`, never sent to a fixer). In an issue run, errors map only to the run's own units, the newest owner of a shared file first.
+
+### Fixed
+- **ck-shot handover**: refused inside an issue run.
+
 ## [1.0.1] — 2026-11-27
 
 ### Fixed
