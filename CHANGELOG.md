@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-01
+
+### Added
+- **mod**: compacts the session once a turn has dispatched two or more unit builders or fixers and none is still running. A long run, or a resume after one, starts again from a small context. The phase, plan, verdicts and commits live in `.ck-oneshot/` and git, so nothing is lost. You can turn it off with the new `compact_after_waves` option. Like ck-code-lite's compaction, it only runs between turns, so it cannot run in the middle of a single `--yes` turn.
+- **shot**, **issues**: after each committed wave with more waves to come, the run prints one safe-point line saying that `/clear` and then the same command continue in a fresh session. The run never stops to wait at this point.
+
 ## [1.4.1] — 2026-11-27
 
 ### Changed
