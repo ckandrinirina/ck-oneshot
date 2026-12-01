@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-01
+
+### Added
+- **shot**: the blueprint now plans the **essential tests**, once, in `references/essential-tests.md`. A unit whose criteria carry logic (rules, validation, permissions, an algorithm) owns one unit-test file beside its code. Its builder writes that file in the same wave. The tests are pure or in-memory and run with every wave's verify, so a regression shows up in the wave that caused it. Simple and `haiku` units get no test. An `e2e` unit with 3–5 critical journeys is built in the first wide wave, so it adds no wave, and it runs **once**, in the final verify. No integration test is ever written. The gate shows a `TESTS:` line.
+- **ck-shot**: `verify --steps test-e2e` reports `BLOCKED` (exit 3) when the sandbox refuses the port or the browser download, and `BUSY` (exit 4) when the port is taken. Neither goes to a fixer. `brief` gives the e2e unit a `## Journey files` list of the units its journeys cross. `settle` marks the e2e unit done only after a passing `test-e2e` run, and notes on each unit whether it is unit-tested.
+- **issues**: the scout names a regression unit test (`TEST:`) for a fix whose cause is logic, and the builder writes it with the fix. A project that already has a `test-e2e` line runs it once at the end. Its results are reported and never auto-fixed, because no baseline was taken for it.
+
+### Changed
+- **fixer**: a failing test means the code is wrong. Tests are never deleted, skipped or loosened. The e2e fixer runs alone and may edit the files of the units its journeys cross.
+- `agents/issue-scout.md` grew 13 % with the `TEST` field.
+
 ## [1.5.0] — 2026-12-01
 
 ### Added
