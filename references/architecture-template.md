@@ -34,6 +34,7 @@ The versions below show the format only — never copy them; every one is looked
 - lint: pnpm run lint
 - test: pnpm run test
 - test-one: pnpm run test -- {files}
+- test-e2e: pnpm exec playwright install chromium && pnpm run test:e2e
 - start: pnpm run start
 - smoke: http://127.0.0.1:3000/health
 
@@ -42,9 +43,9 @@ The versions below show the format only — never copy them; every one is looked
 ```
 src/
   routes/       HTTP handlers, one file per resource
-  domain/       business rules — no I/O, no framework imports
+  domain/       business rules — no I/O, no framework imports; a .test.ts beside each rule file
   db/           schema and queries
-test/           mirrors src/, one .test.ts per source file
+e2e/            the critical journeys, one .spec.ts each (test-e2e)
 ```
 
 ## Decisions
@@ -68,7 +69,7 @@ One line each, always with the reason. New decisions append at the bottom.
 
 | Area | Doc | Paths |
 |---|---|---|
-| billing | docs/areas/billing.md | src/billing/, test/billing/ |
+| billing | docs/areas/billing.md | src/billing/ |
 ```
 
 `## Areas` is absent until the first split — a small project never has it.

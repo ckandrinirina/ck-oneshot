@@ -53,6 +53,20 @@ Verdict file: <root>/.ck-oneshot/verdicts/<T-NN>.fix.md
 <only spec-check, design-check or smoke lines for this unit, pasted — omit when none>
 ```
 
+A unit-test failure is an `ERROR` line on the unit that owns the test file, like any other.
+
+### E2E fixer
+
+Phase 7 only, alone — no other fixer runs beside it, because it may edit the files of the units
+its journeys cross (its brief's `## Journey files`):
+
+```
+Unit <T-NN> — e2e. Brief: <the brief path>
+Errors: grep '^ERROR <T-NN> ' <root>/.ck-oneshot/logs/errors (logs beside it, test-e2e.log)
+Check: <the test-e2e command narrowed to the failing spec files>
+Verdict file: <root>/.ck-oneshot/verdicts/<T-NN>.fix.md
+```
+
 `UNOWNED` lines → one fixer with `Unit UNOWNED. Files: <the paths they name>` in place of the
 brief line, and `UNOWNED.fix.md`. After the round, `ck-shot verdicts <IDs>` shows the fix
 statuses, deps and contract requests — converge them as after a wave.

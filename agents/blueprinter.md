@@ -20,7 +20,7 @@ your block is all it gets.
 - **root** — the absolute repository path; **ck-shot** — the absolute path of the helper
 - **skill** — the absolute path of the `shot` skill's directory: `references/blueprint.md`,
   `references/design.md`, and `../../references/` (`architecture-template.md`,
-  `stack-commands.md`, `stack-research.md`, `plan-format.md`)
+  `stack-commands.md`, `stack-research.md`, `plan-format.md`, `essential-tests.md`)
 - **sources** — `.ck-oneshot/sources`; **digests** — `.ck-oneshot/digests/*.md` when
   doc-readers ran, else none (read the sources yourself); **research** — `.ck-oneshot/research.md`
   or none
@@ -42,7 +42,8 @@ your block is all it gets.
    stack (pin anything the research left open yourself, by `stack-research.md`'s registry and
    `npx -y ctx7` method), write `.ck-oneshot/ARCHITECTURE.md`, the units through
    `<ck-shot> plan init|next-id|add`, `<ck-shot> owners` until `OK`, `<ck-shot> plan check`,
-   `.ck-oneshot/models`, the design map, and `<ck-shot> plan waves --all` (`--width 16` before
+   `.ck-oneshot/models`, the design map, the tests (`essential-tests.md`: which units own a
+   test file, the e2e unit and its journeys), and `<ck-shot> plan waves --all` (`--width 16` before
    `waves` with `--workflow`).
 3. **Contracts** — `.ck-oneshot/contracts`: the relative path of every file T-01 writes that
    other units import (types, schema and client, typed config, API client, shared components'
@@ -64,6 +65,7 @@ UNITS:
   <group>: <T-NN tier, …>
 WAVES: <Wave 1 T-01 · Wave 2 T-02 T-03 … — one line>
 CONTRACTS: <paths, comma-separated>
+TESTS: unit <T-NN, …> | none · e2e <T-NN — n journeys: <names>> | none
 ASSUMPTIONS:
   - <each ## Decisions line, short>
 QUESTIONS:

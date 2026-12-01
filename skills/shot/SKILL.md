@@ -1,6 +1,6 @@
 ---
 name: shot
-description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc, a Claude Design link or a short idea — fast, with many parallel subagents and no test-first ceremony, ending in a project that builds, lints and boots and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes, --workflow or --team.
+description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc, a Claude Design link or a short idea — fast, with many parallel subagents and only essential tests, ending in a project that builds, lints, passes its tests and boots, and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes, --workflow or --team.
 argument-hint: "[docs… | idea] [claude.ai/design URL] [--yes] [--workflow] [--team]"
 effort: high
 allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(npm view*) Bash(pip index*) Bash(cargo search*) Bash(go list*) Bash(gem search*) Bash(npx -y ctx7*) Bash(printenv*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync Artifact
@@ -11,8 +11,10 @@ allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) B
 Builds a greenfield project from its documents in one run: digest the docs, write a blueprint
 with shared contracts and file-disjoint units, ask **once**, then build in wide waves of
 subagents in the shared checkout, verify (install, typecheck, build, lint, boot) with a fix
-loop, and hand over in ck-code-lite's layout. No test suite is written or run — tests are left
-to ck-code-lite after the hand-over.
+loop, and hand over in ck-code-lite's layout. Tests are a safety net, not a ceremony
+([essential-tests.md](../../references/essential-tests.md)): a unit test file only where logic
+can break, written by the same builder in the same wave, and 3–5 e2e journeys run once at the
+end. No integration test, no per-unit test run.
 
 Speed comes from three rules, never bent:
 
@@ -97,7 +99,7 @@ the plan, `contracts`, `models` and the design map, by
 ## PHASE 4: THE GATE — the only question of the run
 
 Print the blueprinter's block as it came (stack, design, units per group with tiers, waves,
-contracts, assumptions). Then **one `AskUserQuestion`** with up to 4 questions: the first is
+contracts, tests, assumptions). Then **one `AskUserQuestion`** with up to 4 questions: the first is
 always `Build this?` → `Proceed (Recommended)` / `Adjust` / `Cancel`; the others are its
 `QUESTIONS` lines (gaps that change the build) and, when offered per
 [engines.md](references/engines.md), the engine.
@@ -150,7 +152,8 @@ Loop until the next wave is empty:
      re-dispatch once; a question only the user can answer is collected for the final report.
    - `MISSING` → the builder replied with its block instead of writing it: write that block to
      the verdict file, or re-dispatch the unit once.
-4. `ck-shot verify` (typecheck, build, lint). `VERIFY: PASS` → step 6.
+4. `ck-shot verify --steps typecheck,build,lint,test` — the unit tests are pure and run in
+   seconds, so a regression shows up in the wave that caused it. `VERIFY: PASS` → step 6.
 5. **Fix round** — one `ck-oneshot:fixer` per unit with `ERROR T-NN` lines, in one message, with
    the prompt of [engines.md § Fixers](references/engines.md#fixers) (its errors stay in
    `.ck-oneshot/logs/errors`; never paste them). `UNOWNED` lines go to one more fixer that owns
@@ -168,21 +171,28 @@ When the loop ends, write the last SHA to `.ck-oneshot/built`.
 ## PHASE 7: FINAL VERIFY
 
 1. `ck-shot verify --install --steps typecheck,build,lint,test` (a clean install proves the
-   lockfile; `test` is wave 0's one smoke test, now against every unit), then `ck-shot smoke`.
+   lockfile; `test` runs every unit test against the whole app), then `ck-shot smoke`.
    Failures → the fix round of Phase 6 step 5 (smoke errors go to the unit owning the files in
    `.ck-oneshot/logs/smoke.log` — `ck-shot owner` on the paths it names — else to an `UNOWNED`
    fixer). At most 3 rounds. `SMOKE: BLOCKED` (exit 3) is the sandbox refusing
    a port, not a code error: no fix round, never re-run it with the sandbox disabled — report
    it with the setting it names. `SMOKE: BUSY` (exit 4) is another program on the port: move
    `start:` and `smoke:` (and the app's default port) to a free one yourself, re-run.
-2. **Spec check** — `ck-oneshot:spec-checker` over the digest's requirements (one agent per
+2. **E2E** — only when the plan has a `group: e2e` unit and step 1 passed:
+   `ck-shot verify --steps test-e2e`, then `ck-shot settle <the e2e unit>`. `ERROR` lines go to
+   **one** fixer for the e2e unit, alone, with the prompt of
+   [engines.md § E2E fixer](references/engines.md#e2e-fixer); then `ck-shot verify --steps
+   test,test-e2e`. At most 3 rounds. `VERIFY: BLOCKED` (exit 3 — the sandbox refused the port or
+   the browser download) and `VERIFY: BUSY` (exit 4) are the smoke's cases: never a fix round;
+   report BLOCKED with the command for the user to run once, move the port on BUSY.
+3. **Spec check** — `ck-oneshot:spec-checker` over the digest's requirements (one agent per
    ~40 requirement IDs, one message), each given the digest path, its ID slice and the plan
    path; plus the design check with a design
    ([design.md § Design check](references/design.md#design-check-phase-7)). They return only
    the `MISSING`, `PARTIAL`, `STUB` and `DIFF` lines; each goes to its owning unit's fixer
    (pasted into the fixer prompt — the one place lines are pasted) in one more round, then
    `ck-shot verify`, `ck-shot smoke` and `ck-shot settle` for the units fixed.
-3. Commit: `fix: verify and spec-coverage fixes`.
+4. Commit: `fix: verify and spec-coverage fixes`.
 
 What still fails after that is reported, never hidden, and its unit stays `doing`.
 
@@ -200,11 +210,13 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 
 - What was built: groups, units done / left, requirements met / partial / missing.
 - How to run it: install, start, the URL or command.
-- `VERIFY` and `SMOKE` results, and anything still failing with its unit.
+- `VERIFY`, `SMOKE` and e2e results (journeys passed / failing / blocked), and anything still
+  failing with its unit.
 - Design: the project, cards ported, `DESIGN` differences left, `no card` components — and that
   pixels are checked by `/ck-code-lite:build`. A Figma link: `/ck-code-lite:design <url>`.
 - Assumptions taken (from `## Decisions`) and questions for the user.
-- Untested: every group — no tests were written beyond the smoke test.
+- Tests: the units with an essential unit test, the e2e journeys, and the groups covered by
+  neither — `/ck-code-lite:build` adds tests there when they change.
 - Next: `/ck-code-lite:start <change>` for adjustments, `/ck-code-lite:build T-NN` to finish a
   `doing` unit test-first, `/ck-code:migrate` to move to ck-code.
 
@@ -214,9 +226,12 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 - Never `Read` a source document, a digest, a brief, a verdict file or a log, and never paste
   file content into a prompt: agents read files, you read `ck-shot` summaries. Prompts are the
   two lines of [engines.md](references/engines.md).
-- Never write tests beyond wave 0's smoke test unless the docs require them.
-- Never run a database, a container or a test suite beyond wave 0's smoke test; never start a
-  server outside `ck-shot smoke`, and never disable the sandbox to run it.
+- Never write a test the blueprint did not plan: unit tests only in the units
+  [essential-tests.md](../../references/essential-tests.md) names, e2e only in the one e2e
+  unit, never an integration test.
+- Never run `test-e2e` before Phase 7, never run a database or a container for a test; never
+  start a server outside `ck-shot smoke` and the e2e runner's own `webServer`, and never disable
+  the sandbox to run either.
 - Never dispatch `fable`, never set effort above `high`; models come from `.ck-oneshot/models`.
 - Never use worktrees, branches or merges; never push; never open a PR.
 - Never write `tasks/VERSION.md` or `docs/architecture/` — they mark a ck-code project.

@@ -81,8 +81,9 @@ with a schema, return the same verdict as the structured output too.
   your own verdict file) or anything under `tasks/` or `docs/`.
 - Never use a package that is not in `## Stack` without naming it under `deps_needed`, and never
   name a version from memory: write the package alone and the orchestrator pins it.
-- Never write tests unless your `files:` lists a test file; never write a mock where the
-  contract names a real module.
+- Never write tests unless your `files:` lists a test file; then only what
+  `essential-tests.md` allows (named in `builder-contract.md` § Tests) — never an integration
+  test, a snapshot, or a mock of the logic under test or of a module the contract names.
 - Never leave a `TODO`, a placeholder return or an empty handler silently: it goes under
   `stubs_left`, and the status is `partial`.
 - Never prompt the user — you cannot; a blocking ambiguity is `status: blocked` with the question.

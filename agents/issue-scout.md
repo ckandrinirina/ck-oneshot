@@ -42,6 +42,7 @@ ACCEPTANCE:
   - <observable outcome, one line>
 TIER: haiku | sonnet | opus — <reason>
 SIZE: S | M
+TEST: <test file> — <the behaviour it pins> | none — <why>
 NOTES: <the cause found (bug), the function or component to extend, a test that already covers it> | none
 CARDS: screens: <card paths> · components: <card paths> | none
 ```
@@ -71,7 +72,13 @@ a button's label, the copy around it, a class name — and cite every card that 
 5. `not-code` — a question, a support request, a process change, or a wish with no code change.
 6. FILES are real paths you opened. Never list a directory. List the test file that should
    change too when the project has tests next to the code.
-7. TIER: `haiku` for copy, config and one-line fixes; `sonnet` by default; `opus` when the fix
+7. TEST — a regression unit test, by `essential-tests.md` (the plugin's `references/`): only for
+   a `bug` or `feature` whose cause or rule is logic a wrong edit could break again
+   (calculation, validation, parsing, permissions, state). The project's existing test file for
+   that module (also in FILES) or a new one beside it (also in NEW), in the project's runner and
+   naming. `none` for copy, styles, layout, config, docs, a one-line typo, or a project with no
+   test runner — say which. Never an integration or e2e test.
+8. TIER: `haiku` for copy, config and one-line fixes; `sonnet` by default; `opus` when the fix
    must decide (concurrency, data integrity, a security-relevant bug).
 
 ## Constraints

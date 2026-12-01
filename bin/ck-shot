@@ -21,19 +21,23 @@
 #   ck-shot verify [--install] [--steps a,b] [--baseline]   run install?, typecheck, build,
 #                                      lint from ## Commands; map every error line to its owning
 #                                      unit. --baseline records what already fails before an issue
-#                                      run; later runs print those lines as KNOWN, not ERROR
+#                                      run; later runs print those lines as KNOWN, not ERROR.
+#                                      A test-e2e step the sandbox or a busy port stops is BLOCKED
+#                                      (exit 3) or BUSY (exit 4), never an error for a fixer
 #   ck-shot smoke [--deadline S]       start the app once and probe it (see ## Commands smoke:)
 #   ck-shot brief <T-NN>… [--note L]   write each unit's brief to .ck-oneshot/briefs/T-NN.md (its
 #                                      section, requirement lines, contracts, ## Stack, ## Conventions,
-#                                      design lines, issue path) and print BRIEF T-NN <absolute path>
+#                                      design lines, issue path; an e2e unit's journey files) and print
+#                                      BRIEF T-NN <absolute path>
 #   ck-shot verdicts <T-NN>…           the verdict files builders and fixers wrote, cut to what needs
 #                                      action: status per unit, deps, contract requests, stubs, notes
 #   ck-shot settle <T-NN>…             mark done every unit whose verdict is done and whose files have
-#                                      no error in the last verify; note what is left on the others
+#                                      no error in the last verify (an e2e unit: once test-e2e passed);
+#                                      note what is left on the others
 #   ck-shot handover                   move the run's plan and architecture doc into the
 #                                      ck-code-lite layout, then remove .ck-oneshot/
 #
-# ## Commands keys read (beside lite's test, test-one, build, lint):
+# ## Commands keys read (beside lite's test, test-one, test-e2e, build, lint):
 #   install: <cmd>     typecheck: <cmd>     start: <cmd>
 #   smoke: http://127.0.0.1:<port>/<path> | exit | (none)
 #     http → `start` runs in the background of this one call; PASS on any HTTP answer below 500
@@ -247,7 +251,7 @@ cmd_verify() {
     *) die "unknown verify flag: $1" ;; esac; shift; done
   mkdir -p "$LOG_DIR"; : > "$LOG_DIR/errors"
   [ $baseline = 0 ] && [ -f "$LOG_DIR/baseline" ] && known="$(grep -v '^STEP ' "$LOG_DIR/baseline")"
-  local failed="" s cmd map
+  local failed="" s cmd map ran="" blocked="" why
   if [ $install = 1 ]; then
     cmd="$(cmd_line install)"
     if [ -n "$cmd" ]; then run_step install "$cmd" || failed="install"; fi
@@ -258,9 +262,16 @@ cmd_verify() {
       [ -n "$cmd" ] || { printf 'STEP %s: (none) — skipped\n' "$s"; continue; }
       # lint counts errors only: the lint command itself decides; warnings exit 0 in every
       # common linter's default
-      run_step "$s" "$cmd" || failed="$failed${failed:+,}$s"
+      ran="$ran${ran:+,}$s"
+      if ! run_step "$s" "$cmd"; then
+        # an e2e run the machine stopped (sandboxed port, no browser download, busy port) is
+        # not a code error: a fixer would "fix" working code
+        why="$( [ "$s" = test-e2e ] && env_stop "$LOG_DIR/$s.log")"
+        if [ -n "$why" ]; then blocked="$why"; printf '  %s\n' "$why"; else failed="$failed${failed:+,}$s"; fi
+      fi
     done
   fi
+  printf '%s\n' "$ran" > "$LOG_DIR/steps.last"
   if [ $baseline = 1 ]; then
     { for s in $(printf '%s' "$failed" | tr ',' ' '); do
         echo "STEP $s"
@@ -270,6 +281,11 @@ cmd_verify() {
     else echo "BASELINE: already failing before the run — $failed ($(grep -vc '^STEP ' "$LOG_DIR/baseline") error line(s) recorded as KNOWN)"; fi
     : > "$RUN_DIR/baselined" 2>/dev/null
     return 0
+  fi
+  if [ -z "$failed" ] && [ -n "$blocked" ]; then
+    echo "VERIFY: ${blocked%% *} — test-e2e could not run here; every other step passed"
+    echo "${blocked%% *} test-e2e" > "$LOG_DIR/verify.last"
+    case "$blocked" in BUSY*) return 4 ;; *) return 3 ;; esac
   fi
   if [ -z "$failed" ]; then
     echo "VERIFY: PASS"; echo "PASS" > "$LOG_DIR/verify.last"; return 0
@@ -306,6 +322,18 @@ cmd_verify() {
   fi
   echo "VERIFY: FAIL — $failed"; echo "FAIL $failed" > "$LOG_DIR/verify.last"
   return 1
+}
+
+# Why an e2e log failed for a reason outside the code, one line, or nothing: the sandbox refused
+# a local port, the browser could not be downloaded, or another program holds the app's port.
+env_stop() {
+  if grep -qiE 'listen.*(EPERM|operation not permitted)|(EPERM|operation not permitted).*(listen|bind)|bind.*permission denied' "$1" 2>/dev/null; then
+    echo "BLOCKED — the sandbox refuses a local port: allow sandbox.network.allowLocalBinding, or run the e2e yourself"
+  elif grep -qiE 'failed to (download|install).*(browser|chromium|firefox|webkit)|download failed|getaddrinfo (ENOTFOUND|EAI_AGAIN)' "$1" 2>/dev/null; then
+    echo "BLOCKED — the e2e browser could not be downloaded here (network): run the test-e2e command yourself once"
+  elif grep -qiE 'is already used, make sure that nothing is running|EADDRINUSE' "$1" 2>/dev/null; then
+    echo "BUSY — another program holds the e2e server's port: move start:, smoke: and the e2e config to a free port"
+  fi
 }
 
 # The Claude Code sandbox refuses to open a listening port unless allowLocalBinding is set: the
@@ -451,6 +479,19 @@ cmd_brief() {
         printf 'Existing code: edit in place, keep the project'"'"'s conventions, change nothing the issue does not need.\n'
         printf 'Contracts: the files your section'"'"'s files import — read them before editing.\n'
       fi
+      if printf '%s\n' "$sec" | grep -q ' · group: e2e\( \|$\)'; then
+        reqs="$(printf '%s\n' "$sec" | awk '/^### Acceptance/ {f = 1; next} /^### / {f = 0} f' | grep -oE 'R[0-9]+-[0-9]+' | awk '!s[$0]++' | tr '\n' ' ')"
+        line="$(tr -d '\r' < "$(plan_file)" | awk -v me="$id" -v reqs=" $reqs " '
+          /^T-[0-9]+ · status: / { id = $1; i = index($0, " · files: "); files[id] = i ? substr($0, i + 10) : ""; sub(/^ +/, "", files[id]); acc = 0; next }
+          /^### Acceptance/ { acc = 1; next } /^### |^## / { acc = 0 }
+          acc && id != me { s = $0; while (match(s, /R[0-9]+-[0-9]+/)) { r = substr(s, RSTART, RLENGTH)
+              if (index(reqs, " " r " ") && files[id] != "" && !(id in hit)) { hit[id] = 1; order[++n] = id }
+              s = substr(s, RSTART + RLENGTH) } }
+          END { for (k = 1; k <= n; k++) print "- " order[k] ": " files[order[k]] }')"
+        if [ -n "$line" ]; then
+          printf '\n## Journey files\n\nThe units whose criteria your journeys cross. Read the parts your specs drive (routes, labels, roles); never edit them.\n\n%s\n' "$line"
+        fi
+      fi
       [ -n "$notes" ] && printf '\n## From the orchestrator\n\n%s' "$notes"
     } > "$out"
     printf 'BRIEF %s %s\n' "$id" "$(abs "$out")"
@@ -493,11 +534,12 @@ cmd_verdicts() {
 
 cmd_settle() {
   [ $# -gt 0 ] || die "settle needs at least one T-NN"
-  local note="one-shot: no tests; verified by typecheck, build, lint and boot"
-  [ "$(run_mode)" = issues ] && note="one-shot issue run: verified by typecheck, build, lint and the project's tests"
-  local id f fx st files errs left cur
+  local mode note; mode="$(run_mode)"
+  local id f fx st files errs left cur sec e2e
   for id in "$@"; do
-    cur="$(plan show "$id" 2>/dev/null | sed -n 's/.* · status: \([a-z]*\) .*/\1/p' | head -n 1)"
+    sec="$(plan show "$id" 2>/dev/null)"
+    cur="$(printf '%s\n' "$sec" | sed -n 's/.* · status: \([a-z]*\) .*/\1/p' | head -n 1)"
+    e2e=0; printf '%s\n' "$sec" | grep -q ' · group: e2e\( \|$\)' && e2e=1
     [ -n "$cur" ] || { echo "SKIP $id — not in the plan"; continue; }
     [ "$cur" = done ] && { echo "DONE $id (already)"; continue; }
     f="$RUN_DIR/verdicts/$id.md"; fx="$RUN_DIR/verdicts/$id.fix.md"
@@ -507,11 +549,24 @@ cmd_settle() {
     [ -f "$f" ] || left="no verdict"
     [ -z "$left" ] && [ "$st" != done ] && left="verdict $st${st:+ — }$(vlist "$f" stubs_left)"
     [ -z "$left" ] && [ "$errs" -gt 0 ] && left="$errs file(s) with errors in the last verify ($LOG_DIR/errors)"
+    # an e2e unit is proven only by its own run: built and typechecked is not passing
+    if [ -z "$left" ] && [ $e2e = 1 ] && { ! grep -q 'test-e2e' "$LOG_DIR/steps.last" 2>/dev/null || [ "$(cat "$LOG_DIR/verify.last" 2>/dev/null)" != PASS ]; }; then
+      left="its journeys have not passed a test-e2e run yet"
+    fi
     if [ -n "$left" ]; then
       plan note "$id" "one-shot: left doing — $left" >/dev/null 2>&1
       echo "LEFT $id — $left"; continue
     fi
     files="$( { vlist "$f" files_written; echo; vlist "$fx" files_written; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' | awk '!s[$0]++')"
+    if [ "$mode" = issues ]; then
+      note="one-shot issue run: verified by typecheck, build, lint and the project's tests"
+    elif [ $e2e = 1 ]; then
+      note="one-shot: e2e journeys pass (test-e2e)"
+    elif printf '%s\n' "$sec" | sed -n 's/.* · files: //p' | tr ',' '\n' | grep -qE '\.(test|spec)\.[A-Za-z]+[[:space:]]*$|_test\.[A-Za-z]+[[:space:]]*$|(^|/)test_[^/]*\.py[[:space:]]*$'; then
+      note="one-shot: verified by typecheck, build, lint, its essential unit tests and boot"
+    else
+      note="one-shot: no unit test (no logic worth pinning); verified by typecheck, build, lint and boot"
+    fi
     # shellcheck disable=SC2086
     if plan done "$id" $files >/dev/null 2>&1 && plan note "$id" "$note" >/dev/null 2>&1; then
       echo "DONE $id"

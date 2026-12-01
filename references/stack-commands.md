@@ -12,6 +12,7 @@ same section after the hand-over, so lite's keys keep lite's meaning and the one
 - lint: pnpm run lint
 - test: pnpm run test
 - test-one: pnpm run test -- {files}
+- test-e2e: pnpm exec playwright install chromium && pnpm run test:e2e
 - start: pnpm run start
 - smoke: http://127.0.0.1:3000/health
 ```
@@ -22,7 +23,8 @@ same section after the hand-over, so lite's keys keep lite's meaning and the one
 | `typecheck` | `ck-shot verify` | a no-emit compile: `tsc --noEmit`, `cargo check`, `mypy`, `go vet ./...` |
 | `build` | `ck-shot verify`, ck-code-lite | the production build |
 | `lint` | `ck-shot verify`, ck-code-lite | **errors only** fail it — warnings exit 0 in every common linter's default; never `--max-warnings 0` |
-| `test`, `test-one` | ck-code-lite | wave 0 installs the runner and writes one smoke test, so `test` is never `(none)` — lite's build stops on `(none)` |
+| `test`, `test-one` | `ck-shot verify` (every wave), ck-code-lite | the unit tests only, never `e2e/`; wave 0 installs the runner and writes one smoke test, so `test` is never `(none)` — lite's build stops on `(none)` |
+| `test-e2e` | `ck-shot verify` (final verify only), ck-code-lite | the e2e journeys, headless; starts with the browser install (a no-op once cached); `(none)` with no e2e unit |
 | `start` | `ck-shot smoke` | starts the built app in the foreground: a server listens, a CLI runs once |
 | `smoke` | `ck-shot smoke` | `http://127.0.0.1:<port>/<path>` for a server, `exit` for a CLI, `(none)` for a library |
 

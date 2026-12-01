@@ -41,15 +41,18 @@ orchestrator's context never holds the documents.
      units will create, so no unit edits it
 4. **Units** — S/M pieces of work, each with explicit `files:` it alone owns, `needs:`, a
    `group:`, acceptance criteria prefixed with the requirement IDs they cover, and a model tier.
-5. **Commands** — the `## Commands` section ([stack-commands.md](../../../references/stack-commands.md)),
-   including `start:` and `smoke:`.
-6. **Assumptions and gaps** — every gap or contradiction from the digest either settled by an
+5. **Tests** — which units own an essential unit-test file and which journeys the e2e unit
+   covers, by [essential-tests.md](../../../references/essential-tests.md). Nothing else is tested.
+6. **Commands** — the `## Commands` section ([stack-commands.md](../../../references/stack-commands.md)),
+   including `start:`, `smoke:` and, with an e2e unit, `test-e2e:`.
+7. **Assumptions and gaps** — every gap or contradiction from the digest either settled by an
    assumption (written under `## Decisions` with its reason) or put to the user at the gate.
 
 ## Unit rules
 
 - **T-01 is the foundation** (wave 0): manifest, configs, every contract file, the app entry,
-  the test runner and one smoke test, `.gitignore` (with `.ck-oneshot/`), `.env.example`.
+  the test runner and one smoke test, the e2e runner's config when there is an e2e unit,
+  `.gitignore` (with `.ck-oneshot/`), `.env.example`.
   It owns every shared file. Size M; split into T-01 and T-02 when the contracts are large, the
   second `needs: T-01`.
 - A unit is a vertical slice where it can be (the route, its service and its page) and a layer
@@ -58,7 +61,11 @@ orchestrator's context never holds the documents.
   prints `OK`.
 - `needs:` only what a unit imports from another unit's files — contracts come from T-01, so
   most units need only T-01 and the waves come out wide.
-- A test file appears in a unit's `files:` only when the docs ask for tests in the first version.
+- **Tests** ([essential-tests.md](../../../references/essential-tests.md)): a unit whose criteria
+  carry logic owns one test file beside its code, counted in its 2–8 files; a `haiku` unit never
+  does. One e2e unit, `group: e2e`, `needs: T-01`, tier `sonnet`, 3–5 spec files, when the
+  project has a user journey and 4 units or more. Docs that ask for more tests add them to
+  the units they name, never as integration suites.
 - Count: 1 unit per ~1–2 requirements; a typical app is 8–24 units. Past 40, the docs describe
   more than one product — build the `must` requirements and plan the rest as `todo` units.
 

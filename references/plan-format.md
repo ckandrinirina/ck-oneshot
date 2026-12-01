@@ -50,10 +50,12 @@ T-02 · status: todo · size: M · needs: T-01 · group: auth · files: src/rout
   route) belong to T-01, the foundation.
 - **Acceptance criteria start with the requirement IDs they cover** (`R1-02 …`), so the spec
   check and ck-code-lite after the hand-over can trace every requirement.
-- **`### Tasks` lists the work, not tests.** ck-code-lite's "failing tests first" item is not
-  written: a one-shot unit has no tests. Test backfill is left to ck-code-lite, task by task.
-- **Finishing** — `ck-shot plan done T-NN` ticks every box, then
-  `ck-shot plan note T-NN "one-shot: no tests; verified by typecheck, build, lint and boot"`.
+- **`### Tasks` lists the work.** ck-code-lite's "failing tests first" item is not written: a
+  unit with an essential test file has one task `Essential tests: <what they pin>`, written
+  beside the code, not before it ([essential-tests.md](essential-tests.md)).
+- **Finishing** — `ck-shot settle` ticks every box and notes how the unit was verified: `its
+  essential unit tests`, `no unit test (no logic worth pinning)`, or, for the `group: e2e` unit,
+  `e2e journeys pass (test-e2e)` — that unit is done only after a passing `test-e2e` run.
   A unit with stubs or unresolved errors stays `doing` with a note naming them — ck-code-lite's
   build resumes a `doing` task and writes the tests its criteria lack.
 

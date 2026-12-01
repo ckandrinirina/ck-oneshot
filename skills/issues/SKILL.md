@@ -86,8 +86,9 @@ Units are issues, not files:
 2. Write the units: IDs from `ck-shot plan next-id`, sections on stdin to `ck-shot plan add` —
    title in user words, `size:` from the scout, `needs: —` unless one fix truly builds on
    another, `group:` the issue ID in lowercase (`issue-12`, `issue-l3`), `files:` the scout's
-   FILES and NEW, acceptance criteria prefixed with the issue ID (`- [ ] #12 …`), and the
-   scout's NOTES under `### Notes`.
+   FILES and NEW (the TEST file among them), acceptance criteria prefixed with the issue ID
+   (`- [ ] #12 …`) — plus `- [ ] #12 regression test: <what TEST pins>` when TEST is not
+   `none` — and the scout's NOTES under `### Notes`.
 3. `.ck-oneshot/units` — the new unit IDs, one per line (errors map only to these).
    `.ck-oneshot/models` — `T-NN <tier> <reason>`, from the scouts. With a design,
    `.ck-oneshot/design-map` — `T-NN <the scout's CARDS line>` for each unit whose CARDS is
@@ -100,8 +101,8 @@ Units are issues, not files:
 
 ## PHASE 4: THE GATE — the only question of the run
 
-One compact table: issue · kind · verdict · unit · files · tier · wave (and · cards, with a
-design). Below it, the issues that get no unit and why. Then **one `AskUserQuestion`**: `Fix
+One compact table: issue · kind · verdict · unit · files · test · tier · wave (and · cards,
+with a design). Below it, the issues that get no unit and why. Then **one `AskUserQuestion`**: `Fix
 these?` → `Proceed (Recommended)` / `Adjust` / `Cancel`, plus one multi-select question naming
 each `sensitive` issue, and one naming each issue whose scout reported a `design conflict`
 (`Let these depart from the design`) — none selected by default in either. `Adjust` → apply, re-run Phase 3 for what changed, ask again
@@ -152,6 +153,9 @@ When the waves are done, `: > .ck-oneshot/built`.
 
 `ck-shot verify --install --steps typecheck,build,lint,test`, then `ck-shot smoke` when
 `## Commands` has a `smoke:` line (`BLOCKED`/`BUSY` as in `shot`). Fix rounds as in Phase 6.
+Then, only when `## Commands` already has a `test-e2e:` line, `ck-shot verify --steps
+test-e2e` **once** — no baseline was taken for it, so its failures are reported (spec, journey,
+"may predate the run"), never sent to a fixer; `BLOCKED`/`BUSY` are reported as in `shot`.
 With a design-map, the design check of [design.md](../shot/references/design.md#in-an-issue-run)
 runs once, and its `DIFF` lines go to the owning unit's fixer in one more round.
 Commit the fixes: `fix: verify fixes for the issue run`.
@@ -163,8 +167,9 @@ commit; nothing of the run directory is committed.
 
 - Fixed: one line per issue — ID, title, unit, the commit.
 - Not built: each issue with its verdict and the one thing that would unblock it.
-- `VERIFY` and `SMOKE` results; failures that existed before the run, listed apart.
-- Untested: every fix not covered by a test the project already had.
+- `VERIFY`, `SMOKE` and e2e results; failures that existed before the run, listed apart.
+- Tests: the regression test added per fix; untested: every fix with neither a new test nor
+  one the project already had.
 - Design: the cards each UI fix followed, each UI fix with no card, `DIFF` lines left, and each approved departure — the
   design itself is now behind the code there: update it in Claude Design, then refresh the
   cache (`/ck-code-lite:design`).
@@ -182,6 +187,8 @@ commit; nothing of the run directory is committed.
 - Never push, open a PR, close or comment on an issue, or merge anything.
 - Never touch work outside the run's units: other todo tasks of a lite plan stay as they are.
 - Never weaken a test, skip one, or mark one as expected to fail to make verify pass.
+- Never write a test the scout's TEST line did not name, never an integration or e2e test, and
+  never run `test-e2e` more than once per run.
 - Never start on a dirty tree; never commit `.ck-oneshot/`.
 - Never dispatch `fable`, never set effort above `high`; models come from `.ck-oneshot/models`.
 - Commits carry no AI attribution.

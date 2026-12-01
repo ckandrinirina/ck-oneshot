@@ -171,7 +171,7 @@ has "settle: a partial unit stays doing" "LEFT T-05 — verdict partial" "$out"
 has "settle: no verdict stays doing" "LEFT T-06 — no verdict" "$out"
 has "settle: done is written to the plan" "T-04 · status: done" "$(ck-shot plan show T-04)"
 has "settle: done adds the files written" "src/f04b.ts" "$(ck-shot plan show T-04)"
-has "settle: done notes the one-shot line" "one-shot: no tests" "$(ck-shot plan show T-04)"
+has "settle: a unit with no test file says so" "one-shot: no unit test (no logic worth pinning)" "$(ck-shot plan show T-04)"
 has "settle: a unit left doing gets a note" "one-shot: left doing — verdict partial" "$(ck-shot plan show T-05)"
 arch '- typecheck: true'
 ck-shot verify --steps typecheck >/dev/null
@@ -179,6 +179,53 @@ eq  "verify: a pass empties the error file" "" "$(cat .ck-oneshot/logs/errors)"
 has "settle: errors fixed, the unit is done" "DONE T-03" "$(ck-shot settle T-03)"
 has "settle: a done unit is left alone" "DONE T-04 (already)" "$(ck-shot settle T-04)"
 eq  "plan: still valid after settle" "0" "$(ck-shot plan check >/dev/null 2>&1; echo $?)"
+
+# ---- essential tests and e2e -----------------------------------------------------
+echo "=== essential tests and e2e ==="
+KEEP="$P"; fresh tests; mkdir .ck-oneshot; ck-shot plan init Shop >/dev/null 2>&1
+sect() {  # id title needs group files acceptance-line…
+  local id="$1" t="$2" n="$3" g="$4" f="$5"; shift 5
+  printf '## %s %s\n\n%s · status: todo · size: S · needs: %s · group: %s · files: %s\n\n### Acceptance\n' "$id" "$t" "$id" "$n" "$g" "$f"
+  printf -- '- [ ] %s\n' "$@"; printf '\n### Tasks\n- [ ] Implement it\n\n'
+}
+{ sect T-01 Foundation — base "package.json, src/index.ts" "R1-01 the app boots"
+  sect T-02 Cart T-01 cart "src/cart.ts, src/cart.test.ts" "R2-01 the total applies the discount"
+  sect T-03 About T-01 pages "src/about.tsx" "R3-01 the about page shows the address"
+  sect T-04 Journeys T-01 e2e "e2e/checkout.spec.ts" "R2-01 a visitor checks out with a discount"; } | ck-shot plan add >/dev/null
+b="$(ck-shot brief T-04 >/dev/null; cat .ck-oneshot/briefs/T-04.md)"
+has "brief: an e2e unit lists the files of the units its journeys cross" "- T-02: src/cart.ts, src/cart.test.ts" "$b"
+lacks "brief: a unit its journeys do not cross is left out" "src/about.tsx" "$b"
+lacks "brief: an ordinary unit has no journey files" "## Journey files" "$(ck-shot brief T-02 >/dev/null; cat .ck-oneshot/briefs/T-02.md)"
+for i in 02 03 04; do
+  printf 'unit: T-%s\nstatus: done\nfiles_written: []\nstubs_left: []\nnote: -\n' "$i" > ".ck-oneshot/verdicts/T-$i.md"
+done
+arch '- typecheck: echo fine' '- test: echo tests-pass' '- test-e2e: echo e2e-pass'
+ck-shot verify --steps typecheck,test >/dev/null
+out="$(ck-shot settle T-02 T-03 T-04)"
+has "settle: an e2e unit waits for its own test-e2e run" "LEFT T-04 — its journeys have not passed a test-e2e run yet" "$out"
+has "settle: a unit with a test file is noted as tested" "one-shot: verified by typecheck, build, lint, its essential unit tests and boot" "$(ck-shot plan show T-02)"
+has "settle: a unit without one is noted untested" "one-shot: no unit test (no logic worth pinning)" "$(ck-shot plan show T-03)"
+has "verify: test-e2e runs as its own step" "STEP test-e2e: echo e2e-pass" "$(ck-shot verify --steps test-e2e)"
+has "settle: the e2e unit is done once test-e2e passed" "DONE T-04" "$(ck-shot settle T-04)"
+has "settle: its note names the e2e run" "one-shot: e2e journeys pass (test-e2e)" "$(ck-shot plan show T-04)"
+arch '- test-e2e: echo "Error: listen EPERM: operation not permitted 127.0.0.1:41731"; exit 1'
+out="$(ck-shot verify --steps test-e2e)"; rc=$?
+has "verify: an e2e run the sandbox stops is BLOCKED" "VERIFY: BLOCKED — test-e2e could not run here" "$out"
+eq  "verify: BLOCKED exits 3" "3" "$rc"
+eq  "verify: BLOCKED sends nothing to a fixer" "" "$(cat .ck-oneshot/logs/errors)"
+arch '- test-e2e: echo "Failed to download Chromium 131.0 (playwright build v1148)"; exit 1'
+has "verify: a browser that cannot be downloaded is BLOCKED" "the e2e browser could not be downloaded" "$(ck-shot verify --steps test-e2e)"
+arch '- test-e2e: echo "Error: http://127.0.0.1:41731 is already used, make sure that nothing is running on the port/url"; exit 1'
+out="$(ck-shot verify --steps test-e2e)"; rc=$?
+has "verify: a busy e2e port is BUSY" "VERIFY: BUSY" "$out"
+eq  "verify: BUSY exits 4" "4" "$rc"
+arch '- test-e2e: echo "  1) e2e/checkout.spec.ts:12:5 › checkout › applies the discount"; exit 1'
+out="$(ck-shot verify --steps test-e2e)"; rc=$?
+has "verify: a failing journey maps to the e2e unit" "ERROR T-04 e2e/checkout.spec.ts" "$out"
+eq  "verify: a failing journey exits 1" "1" "$rc"
+arch '- typecheck: echo "src/cart.ts(3,1): error TS1"; exit 2' '- test-e2e: echo "listen EPERM: operation not permitted"; exit 1'
+has "verify: a real error still fails beside a BLOCKED e2e" "VERIFY: FAIL — typecheck" "$(ck-shot verify --steps typecheck,test-e2e)"
+P="$KEEP"; cd "$P"
 
 # ---- smoke -----------------------------------------------------------------------
 echo "=== smoke ==="

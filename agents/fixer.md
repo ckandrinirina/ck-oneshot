@@ -27,6 +27,12 @@ fixing their own files at the same time, so you stay inside yours.
   (`npx tsc --noEmit -p .`, `npx eslint <files>`, `cargo check`, `python -m py_compile <files>`)
 - **Verdict file** — `.ck-oneshot/verdicts/<T-NN>.fix.md` (`UNOWNED.fix.md`)
 
+A failing unit test or e2e journey means the code is wrong: fix the code. Change a test only
+when it contradicts its criterion or the contracts (a wrong import, a locator that does not
+match the screen the criteria describe), and say so in `note`. Never delete, skip or loosen a
+test, never raise a timeout to pass it. The **e2e** unit's fixer may also edit the files listed
+under its brief's `## Journey files` — it runs alone.
+
 A `DESIGN` line (a difference between a card and the code) is fixed by porting the card under
 the builder contract's § Design, never by restyling from memory.
 
@@ -57,9 +63,9 @@ note:              <one line, or ->
 
 ## Constraints
 
-- Write only your unit's `files:`, and your verdict file. A fix that needs a contract change or a new dependency goes
+- Write only your unit's `files:` (for the e2e unit, plus its `## Journey files`), and your verdict file. A fix that needs a contract change or a new dependency goes
   in `contract_requests` / `deps_needed`.
 - Run only the check command you were given — never an install, a git command, a server, the
-  full build or a test suite.
+  full build or a whole test suite.
 - Never write a wait loop or a background process.
 - Never prompt the user, never commit or push.
