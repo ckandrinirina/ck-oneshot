@@ -143,6 +143,8 @@ As `shot` Phase 6 ([engines.md](../shot/references/engines.md)), with these diff
 - Commit per wave: `git add -A && git commit -m "fix: <issue IDs> — <short summary>"`, or
   `feat:` when every issue in the wave is a feature. Each issue ID is written `#12` (GitHub) or
   `L3` (text) in the body, one line each. Never `Closes #N` or `Fixes #N` in a commit.
+- Safe point: after each commit, while a wave is left, say shot's one line with
+  `/ck-oneshot:issues` in place of `/ck-oneshot:shot`, and go on.
 
 When the waves are done, `: > .ck-oneshot/built`.
 

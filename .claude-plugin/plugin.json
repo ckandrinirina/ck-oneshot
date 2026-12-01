@@ -34,6 +34,12 @@
       "description": "Cap every request and subagent at high effort, ask before any Fable dispatch, and give built-in subagents a cheap model when none is named.",
       "default": true
     },
+    "compact_after_waves": {
+      "type": "boolean",
+      "title": "Compact after builder waves",
+      "description": "Compact the session once a shot or issues run's builders and fixers have finished, so a long run or a resume starts from a small context.",
+      "default": true
+    },
     "update_check": {
       "type": "boolean",
       "title": "Update check",

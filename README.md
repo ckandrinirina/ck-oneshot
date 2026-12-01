@@ -35,7 +35,10 @@ verifies them against the project's own tests (see [Issue runs](#issue-runs)).
 ```
 
 Run it again in the same folder to resume a run that stopped: every phase and every wave
-leaves a mark, and nothing finished is redone.
+leaves a mark, and nothing finished is redone. After each committed wave the run prints a
+safe point, so a long run can go on in a fresh session: `/clear`, then `/ck-oneshot:shot`
+(or `/ck-oneshot:issues`). Once a turn's builders and fixers have finished, the mod compacts
+the session on its own.
 
 ## Claude Design
 
@@ -151,7 +154,7 @@ test-first loop works from the first change.
 
 ## Settings
 
-`/plugin` → ck-oneshot → configure: `cost_guard` (on) and `update_check` (on).
+`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on) and `update_check` (on).
 
 ## Compatibility
 

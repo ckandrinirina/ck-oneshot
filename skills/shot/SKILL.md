@@ -159,7 +159,9 @@ Loop until the next wave is empty:
 6. `ck-shot settle <IDs>` — marks done every unit whose verdict is `done` and whose files are
    free of errors, and notes on the others what is left (they stay `doing`).
 7. `git add -A && git commit -m "feat: <the wave's groups>"`. One commit per wave is the resume
-   point.
+   point. When `ck-shot plan waves --next --all` still lists a wave, say one line:
+   `Safe point: wave committed. A fresh session continues here with /clear, then /ck-oneshot:shot.`
+   Then go on: never wait for an answer.
 
 When the loop ends, write the last SHA to `.ck-oneshot/built`.
 

@@ -1,5 +1,5 @@
 {
-  "description": "ck-oneshot hooks: the mod (hooks module) for the cost guard, commit attribution during a run and the update check, and the bug reporter that spots a crash in this plugin's own scripts",
+  "description": "ck-oneshot hooks: the mod (hooks module) for the cost guard, commit attribution during a run, compaction after builder waves and the update check, and the bug reporter that spots a crash in this plugin's own scripts",
   "modules": [
     "./mod/register.tsx"
   ],

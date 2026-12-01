@@ -11,6 +11,29 @@ export function parentOf(dir: string): string {
   return i <= 0 ? "/" : dir.slice(0, i);
 }
 
+// ---- compaction after builders ------------------------------------------------------------
+
+// The agents a run dispatches by the wave. Two or more since the last compaction, with none
+// still live and a turn that answered, mean the per-wave replies are spent: the phase, the
+// plan, the verdicts and the commits all live in `.ck-oneshot/` and git, which a resume reads.
+// Unlike ck-code-lite, a unit left `doing` does not hold it back: nothing a one-shot needs to
+// go on sits only in the transcript.
+export const RUN_AGENTS: readonly string[] = ["ck-oneshot:unit-builder", "ck-oneshot:fixer"];
+
+export function shouldCompact(run: {
+  reason: string;
+  builders: number;
+  live: boolean;
+}): boolean {
+  return run.reason === "answer" && run.builders >= 2 && !run.live;
+}
+
+export const COMPACT_INSTRUCTIONS =
+  "A ck-oneshot run just dispatched waves of builders. Keep the run's phase, the last wave " +
+  "committed, the final report and every question for the user word for word, and the next " +
+  "command. Drop per-wave agent replies, verdicts and verify output: .ck-oneshot/, the plan " +
+  "and git hold them, and /ck-oneshot:shot or /ck-oneshot:issues resumes from them.";
+
 // ---- the cost guard ----------------------------------------------------------------------
 
 // Kept word for word in both plugins' mods; with both enabled each rule applies twice and
