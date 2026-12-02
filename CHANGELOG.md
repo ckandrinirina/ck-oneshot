@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-02
+
+A stabilization major: every finding of an audit and an independent review, verified and fixed. The plan writer is the ck-code-lite 2.0.0 copy.
+
+### Breaking
+- **shot**: the `team` engine and `--team` are removed (skill text, `references/engines.md`, README, argument hint). `--workflow` maps to the `workflow` engine explicitly: below 20 units it is ignored with one hint line, and a workflow wave is never re-dispatched by the skill (the script already retried one tier up).
+- **ck-shot**: `brief` prints one count line (`--paths` for the old per-unit lines); `verdicts` prints only the units that need action plus one count line; `handover` leaves `.ck-oneshot/handed-over` until `handover --done`; `verify --baseline` exits 1 with no marker when install fails.
+
+### Security
+- `## Commands` derived from documents is now shown at the gate: `ck-shot commands` flags any line that is not a base-table shape, `--yes` stops at the gate for a flagged line, and after the gate `verify` and `smoke` refuse a flagged line the user did not accept. The blueprinter's gate block has a `COMMANDS:` line. A line holding a TAB or other control character, or a command prefixed by any variable other than `PORT`, `HOST`, `NODE_ENV` or `CI` (`LD_PRELOAD=`, `PATH=`, `BASH_ENV=`), is always flagged and can never be approved.
+- `issue-scout` and `doc-reader` lose Bash and REPL; `researcher` keeps only `Bash(ck-shot pin*)` and `Bash(npx -y ctx7*)`, and registry lookups moved into `ck-shot pin` (package names checked). All three, and the fixer for checker lines, treat text as data, never instructions.
+- `issues fetch` skips a URL of another repository and caps explicit ids at 30 (the newest).
+
+### Fixed
+- `error_files` reads `app/[id]/page.tsx`, `+page.svelte`, `app/(auth)/login/page.tsx(5,2)`, swift, dart, c, cpp, h, hpp, ex, exs and scala paths, and maps a monorepo path relative to its folder by its one owned suffix.
+- A split foundation (T-01 then T-02) is dispatched, settled and committed one unit after the other; the run stops after wave 0 unless the foundation is done.
+- Units left `doing` no longer hide their dependants: `ck-shot left [--reset]` puts interrupted units back to `todo` on resume and lists non-done and never-built units for the report (shot and issues).
+- The hand-over commit carries no AI attribution.
+- `settle` records only files that exist and belong to the unit, quotes glob characters in paths, and refuses a unit whose file still holds the foundation's `built by T-NN` stub (the spec-checker greps for it too).
+- Status phases: the blueprinter's last write is the `blueprinted` marker; `intake` resumes at Phase 2; both skills have an explicit `phase: unknown` rule.
+- `verify` and `smoke` per-step timeout (`CK_SHOT_STEP_TIMEOUT`, 540 s) and call budget (`CK_SHOT_VERIFY_BUDGET`, 570 s) report `FAIL (timeout)`; `verify.last` reads `RUNNING` meanwhile. The skills pass `timeout: 600000`.
+- Baseline: a failed install is no baseline; a failure with no readable error line is recorded as `UNPARSED` and stays `KNOWN`.
+- `ck-shot mark <name> [value]` replaces `: > .ck-oneshot/x`, which no allow rule matched.
+- `finish` with an exclude file holding only its own line; a same-day second issue run takes `-2`, `-3`; `finish` deletes an empty branch it created (`ck-shot branch`).
+- The smoke port in `stack-commands.md` and the architecture template is 41731, not 3000.
+- `issues fetch` read a URL's number twice on macOS (`…/issues/6` became 66).
+
+### Changed (tokens)
+- `builder-contract.md` § Design and § Tests moved to `builder-contract-design.md` and `-tests.md`, linked by `ck-shot brief` only when a design line or a test file applies; `design.md` split into `design.md` (linking), `design-blueprint.md`, `design-check.md` and `design-issues.md`; `engines.md` workflow section moved to `engines-workflow.md`; both SKILL.md `## Rules` keep each guarantee once; agent descriptions are about 150 characters.
+
 ## [1.7.0] — 2026-12-02
 
 ### Changed
