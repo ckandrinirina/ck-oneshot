@@ -1,8 +1,8 @@
-# The plan — ck-code-lite's `tasks/PLAN.md` format
+# The plan — ck-code-lite's `_ck-code-lite/tasks/PLAN.md` format
 
 A one-shot writes its units in ck-code-lite's plan format from the first minute, so the
 hand-over is a file move, not a conversion. During the run the plan lives at
-`.ck-oneshot/PLAN.md`; `ck-shot handover` moves it to `tasks/PLAN.md`. Every read and write
+`.ck-oneshot/PLAN.md`; `ck-shot handover` moves it to `_ck-code-lite/tasks/PLAN.md`. Every read and write
 goes through `ck-shot plan …` (a byte copy of ck-code-lite's `ck-lite`, pointed at the run's
 files). Never `Read` or `Edit` the plan.
 

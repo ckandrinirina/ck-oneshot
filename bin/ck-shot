@@ -3,14 +3,14 @@
 #
 # Usage:
 #   ck-shot init issues                start an issue run in an existing project: LITE (its
-#                                      tasks/PLAN.md takes the units) or PLAIN (a run plan);
+#                                      _ck-code-lite/tasks/PLAN.md takes the units) or PLAIN (a run plan);
 #                                      refuses a ck-code project, a dirty tree, a live run
 #   ck-shot issues fetch <N|URL>…|--open [--label L] [--limit N]   save GitHub issues as data
 #   ck-shot issues list                the saved issues, one line each
 #   ck-shot finish                     end an issue run: check the plan, remove .ck-oneshot/
 #   ck-shot greenfield                 GREENFIELD, or EXISTING with the reason (exit 1)
 #   ck-shot status                     where a run stands: phase, plan counts, last verify
-#   ck-shot design [text…]             the design to build from: cached (docs/design-system/),
+#   ck-shot design [text…]             the design to build from: cached (_ck-code-lite/docs/design-system/),
 #                                      a claude.ai/design or claude.ai artifact link (in the text,
 #                                      then in the sources), a Figma link, or none
 #   ck-shot plan [--width N] <ck-lite args…>   the vendored plan writer (ck-shot-plan), pointed
@@ -62,8 +62,8 @@ if TOP="$(git rev-parse --show-toplevel 2>/dev/null)"; then cd "$TOP" || die "ca
 # An issue run names its plan and architecture doc in $RUN_DIR/paths (a lite project keeps its
 # own); a shot run keeps both inside $RUN_DIR until the hand-over.
 run_path() { [ -f "$RUN_DIR/paths" ] && sed -n "s/^$1: //p" "$RUN_DIR/paths" | head -n 1; }
-plan_file() { local p; p="$(run_path plan)"; if [ -n "$p" ]; then echo "$p"; elif [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/PLAN.md"; else echo "tasks/PLAN.md"; fi; }
-arch_file() { local p; p="$(run_path arch)"; if [ -n "$p" ]; then echo "$p"; elif [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/ARCHITECTURE.md"; else echo "docs/ARCHITECTURE.md"; fi; }
+plan_file() { local p; p="$(run_path plan)"; if [ -n "$p" ]; then echo "$p"; elif [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/PLAN.md"; else echo "_ck-code-lite/tasks/PLAN.md"; fi; }
+arch_file() { local p; p="$(run_path arch)"; if [ -n "$p" ]; then echo "$p"; elif [ -d "$RUN_DIR" ]; then echo "$RUN_DIR/ARCHITECTURE.md"; else echo "_ck-code-lite/docs/ARCHITECTURE.md"; fi; }
 run_mode() { if [ -f "$RUN_DIR/mode" ]; then cat "$RUN_DIR/mode"; else echo shot; fi; }
 
 plan() {
@@ -117,23 +117,23 @@ cmd_greenfield() {
   local m src
   m="$(ls package.json Cargo.toml pyproject.toml setup.py requirements.txt go.mod Gemfile composer.json CMakeLists.txt pom.xml build.gradle build.gradle.kts 2>/dev/null | head -n 3 | tr '\n' ' ')"
   if [ -n "$m" ]; then echo "EXISTING — manifest: $m"; return 1; fi
-  if [ -f tasks/PLAN.md ] || [ -f tasks/VERSION.md ] || [ -d docs/architecture ]; then
+  if [ -f _ck-code-lite/tasks/PLAN.md ] || [ -f tasks/PLAN.md ] || [ -f _ck-code/tasks/VERSION.md ] || [ -f tasks/VERSION.md ] || [ -d _ck-code/docs/architecture ]; then
     echo "EXISTING — a ck-code or ck-code-lite plan is already here"; return 1
   fi
   # tracked or untracked source, ignoring docs, plan folders and tooling config
-  src="$(git ls-files --cached --others --exclude-standard 2>/dev/null | grep -Ev '^(docs/|tasks/|\.claude/|\.github/|\.ck-oneshot/|specs?/|design/)' \
+  src="$(git ls-files --cached --others --exclude-standard 2>/dev/null | grep -Ev '^(docs/|tasks/|_ck-code-lite/|_ck-code/|\.claude/|\.github/|\.ck-oneshot/|specs?/|design/)' \
     | grep -Ev '\.(md|markdown|txt|pdf|docx?|rtf|png|jpe?g|gif|svg|webp|ya?ml|json|csv|html?)$' \
     | grep -Ev '(^|/)(LICENSE|README|\.gitignore|\.gitattributes|\.editorconfig|\.DS_Store)$' | head -n 3 | tr '\n' ' ')"
   if [ -n "$src" ]; then echo "EXISTING — source files: $src"; return 1; fi
   echo "GREENFIELD"
 }
 
-# The design a shot builds from. A cache already in docs/design-system/ wins (a resume, or a
+# The design a shot builds from. A cache already in _ck-code-lite/docs/design-system/ wins (a resume, or a
 # design linked by ck-code-lite before the run); else every distinct claude.ai/design link and
 # claude.ai artifact link (where Claude Design projects now live) in the arguments, then in the
 # files .ck-oneshot/sources lists; else a Figma link; else none.
 cmd_design() {
-  local m="docs/design-system/manifest.json"
+  local m="_ck-code-lite/docs/design-system/manifest.json"
   if [ -f "$m" ]; then
     local name type n
     name="$(sed -n 's/^  "projectName": *"\(.*\)",*$/\1/p' "$m" | head -n 1)"
@@ -174,7 +174,7 @@ cmd_design() {
 
 cmd_status() {
   if [ ! -d "$RUN_DIR" ]; then
-    if [ -f tasks/PLAN.md ]; then echo "phase: handed-over (tasks/PLAN.md)"; else echo "phase: none"; fi
+    if [ -f _ck-code-lite/tasks/PLAN.md ]; then echo "phase: handed-over (_ck-code-lite/tasks/PLAN.md)"; else echo "phase: none"; fi
     return 0
   fi
   if [ "$(run_mode)" = issues ]; then
@@ -195,7 +195,7 @@ cmd_status() {
   [ -f "$RUN_DIR/built" ] && phase="verifying"
   echo "phase: $phase"
   [ -f "$RUN_DIR/engine" ] && echo "engine: $(cat "$RUN_DIR/engine")"
-  [ -f docs/design-system/manifest.json ] && echo "design: $(cmd_design | sed 's/^DESIGN: cached — //')"
+  [ -f _ck-code-lite/docs/design-system/manifest.json ] && echo "design: $(cmd_design | sed 's/^DESIGN: cached — //')"
   if [ -f "$RUN_DIR/PLAN.md" ]; then plan open 2>/dev/null | tail -n 1; fi
   [ -f "$LOG_DIR/verify.last" ] && echo "last verify: $(cat "$LOG_DIR/verify.last")"
   echo "helper: $HERE/ck-shot"
@@ -203,7 +203,7 @@ cmd_status() {
 }
 
 cmd_line() { # the ## Commands value of a key, empty when absent or (none)
-  local a; a="$(arch_file)"; [ -f "$a" ] || a="docs/ARCHITECTURE.md"
+  local a; a="$(arch_file)"; [ -f "$a" ] || a="_ck-code-lite/docs/ARCHITECTURE.md"
   [ -f "$a" ] || return 0
   tr -d '\r' < "$a" | awk -v k="$1" '/^## Commands/ {f = 1; next} f && /^## / {exit}
     f && index($0, "- " k ": ") == 1 { v = substr($0, length(k) + 5); if (v != "(none)") print v; exit }'
@@ -433,8 +433,8 @@ cmd_brief() {
   local arch; arch="$(arch_file)"
   local contract; contract="$(CDPATH='' cd -- "$HERE/../skills/shot/references" && pwd -P)/builder-contract.md"
   local stack conv; stack="$(section_of "$arch" Stack)"; conv="$(section_of "$arch" Conventions)"
-  local tokens=""; [ -f docs/design-system/manifest.json ] && \
-    tokens="$(sed -n 's/^ *"tokensPath": *"\(.*\)",*$/\1/p' docs/design-system/manifest.json | head -n 1)"
+  local tokens=""; [ -f _ck-code-lite/docs/design-system/manifest.json ] && \
+    tokens="$(sed -n 's/^ *"tokensPath": *"\(.*\)",*$/\1/p' _ck-code-lite/docs/design-system/manifest.json | head -n 1)"
   for id in $ids; do
     local sec out reqs line issue grp
     sec="$(plan show "$id" 2>/dev/null)" || die "no unit $id in $(plan_file)"
@@ -467,7 +467,7 @@ cmd_brief() {
       [ -n "$conv" ] && printf '\n## Conventions\n%s\n' "$conv"
       line="$( [ -f "$RUN_DIR/design-map" ] && awk -v id="$id" '$1 == id { sub(/^[^ ]+ +/, ""); print; exit }' "$RUN_DIR/design-map")"
       if [ -n "$line" ]; then
-        printf '\n## Design\n\nDesign: %s · tokens: %s\nCards: %s\n' "$(abs docs/design-system)" "${tokens:-pending}" "$line"
+        printf '\n## Design\n\nDesign: %s · tokens: %s\nCards: %s\n' "$(abs _ck-code-lite/docs/design-system)" "${tokens:-pending}" "$line"
       fi
       if [ "$(run_mode)" = issues ]; then
         grp="$(printf '%s\n' "$sec" | sed -n 's/.* · group: \([^ ]*\).*/\1/p' | head -n 1)"
@@ -580,33 +580,37 @@ cmd_handover() {
   [ "$(run_mode)" = shot ] || die "handover ends a shot run; an issue run ends with ck-shot finish"
   [ -f "$RUN_DIR/PLAN.md" ] || die "no $RUN_DIR/PLAN.md — nothing to hand over"
   [ -f "$RUN_DIR/ARCHITECTURE.md" ] || die "no $RUN_DIR/ARCHITECTURE.md — write it before the hand-over"
-  [ ! -e tasks/PLAN.md ] || die "tasks/PLAN.md already exists — refusing to overwrite it"
-  [ ! -e docs/ARCHITECTURE.md ] || die "docs/ARCHITECTURE.md already exists — refusing to overwrite it"
-  [ ! -e tasks/VERSION.md ] && [ ! -d docs/architecture ] || die "tasks/VERSION.md or docs/architecture/ marks a ck-code project — remove them first"
+  [ ! -e _ck-code-lite/tasks/PLAN.md ] || die "_ck-code-lite/tasks/PLAN.md already exists — refusing to overwrite it"
+  [ ! -e _ck-code-lite/docs/ARCHITECTURE.md ] || die "_ck-code-lite/docs/ARCHITECTURE.md already exists — refusing to overwrite it"
+  [ ! -e _ck-code/tasks/VERSION.md ] && [ ! -d _ck-code/docs/architecture ] && [ ! -e tasks/VERSION.md ] || die "a ck-code layout stamp or _ck-code/docs/architecture/ marks a ck-code project — remove them first"
+  [ ! -e tasks/PLAN.md ] || die "tasks/PLAN.md is an older ck-code-lite plan — move it first (ck-shot-plan migrate --commit)"
   plan check >/dev/null || { plan check; die "the plan has defects — fix them before the hand-over"; }
-  mkdir -p tasks docs
-  if [ -d "$RUN_DIR/areas" ]; then mkdir -p docs/areas; cp "$RUN_DIR"/areas/*.md docs/areas/ 2>/dev/null; fi
-  mv "$RUN_DIR/PLAN.md" tasks/PLAN.md
-  mv "$RUN_DIR/ARCHITECTURE.md" docs/ARCHITECTURE.md
+  mkdir -p _ck-code-lite/tasks _ck-code-lite/docs
+  if [ -d "$RUN_DIR/areas" ]; then mkdir -p _ck-code-lite/docs/areas; cp "$RUN_DIR"/areas/*.md _ck-code-lite/docs/areas/ 2>/dev/null; fi
+  mv "$RUN_DIR/PLAN.md" _ck-code-lite/tasks/PLAN.md
+  mv "$RUN_DIR/ARCHITECTURE.md" _ck-code-lite/docs/ARCHITECTURE.md
   rm -rf "$RUN_DIR"
-  CK_LITE_PLAN=tasks/PLAN.md CK_LITE_ARCH=docs/ARCHITECTURE.md "$HERE/ck-shot-plan" check || return 1
-  CK_LITE_PLAN=tasks/PLAN.md CK_LITE_ARCH=docs/ARCHITECTURE.md "$HERE/ck-shot-plan" stats | tail -n 3
-  echo "handed over — tasks/PLAN.md, docs/ARCHITECTURE.md"
+  CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md CK_LITE_ARCH=_ck-code-lite/docs/ARCHITECTURE.md "$HERE/ck-shot-plan" check || return 1
+  CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md CK_LITE_ARCH=_ck-code-lite/docs/ARCHITECTURE.md "$HERE/ck-shot-plan" stats | tail -n 3
+  echo "handed over — _ck-code-lite/tasks/PLAN.md, _ck-code-lite/docs/ARCHITECTURE.md"
 }
 
 cmd_init() {
   [ "${1:-}" = issues ] || die "init takes one mode: issues"
   [ -n "${TOP:-}" ] || die "not a git repository"
   [ ! -d "$RUN_DIR" ] || die "$RUN_DIR/ already holds a run — ck-shot status says where it stands"
-  if [ -f tasks/VERSION.md ] || [ -d docs/architecture ]; then
+  if [ -f _ck-code/tasks/VERSION.md ] || [ -f tasks/VERSION.md ] || [ -d _ck-code/docs/architecture ]; then
     echo "CKCODE — a ck-code project: fix its bugs with /ck-code:fix and add work with /ck-code:plan --quick"; return 1
   fi
   [ -z "$(git status --porcelain 2>/dev/null)" ] || { echo "DIRTY — commit or stash your changes first: each wave commits everything it finds"; return 1; }
   local kind plan arch
-  if [ -f tasks/PLAN.md ] && [ -f docs/ARCHITECTURE.md ]; then
-    kind=LITE; plan=tasks/PLAN.md; arch=docs/ARCHITECTURE.md
+  if [ -f tasks/PLAN.md ]; then
+    echo "OLDLITE — tasks/PLAN.md is an older ck-code-lite layout: ck-shot-plan migrate --commit moves it into _ck-code-lite/"; return 1
+  fi
+  if [ -f _ck-code-lite/tasks/PLAN.md ] && [ -f _ck-code-lite/docs/ARCHITECTURE.md ]; then
+    kind=LITE; plan=_ck-code-lite/tasks/PLAN.md; arch=_ck-code-lite/docs/ARCHITECTURE.md
     CK_LITE_PLAN="$plan" CK_LITE_ARCH="$arch" "$HERE/ck-shot-plan" check >/dev/null \
-      || { echo "LITE — but tasks/PLAN.md has defects; run ck-lite check and repair it first"; return 1; }
+      || { echo "LITE — but _ck-code-lite/tasks/PLAN.md has defects; run ck-lite check and repair it first"; return 1; }
   else
     kind=PLAIN; plan="$RUN_DIR/PLAN.md"; arch="$RUN_DIR/ARCHITECTURE.md"
   fi
@@ -668,7 +672,7 @@ labels: {{range .labels}}{{.name}} {{end}}
 cmd_finish() {
   [ "$(run_mode)" = issues ] || die "finish ends an issue run; a shot run ends with ck-shot handover"
   if [ "$(cat "$RUN_DIR/kind" 2>/dev/null)" = LITE ]; then
-    plan check >/dev/null || { plan check; die "tasks/PLAN.md has defects — fix them before finishing"; }
+    plan check >/dev/null || { plan check; die "_ck-code-lite/tasks/PLAN.md has defects — fix them before finishing"; }
   fi
   local ex; ex="$(git rev-parse --git-path info/exclude 2>/dev/null)"
   if [ -f "$ex" ]; then grep -vxF "/$RUN_DIR/" "$ex" > "$ex.tmp" && mv "$ex.tmp" "$ex"; fi

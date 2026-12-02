@@ -2,7 +2,7 @@
 
 A project designed in [claude.ai/design](https://claude.ai/design) is cached once, before the
 blueprint, and every UI unit is built from its cards. The cache is **ck-code-lite's format**
-(`docs/design-system/`, the same files `/ck-code-lite:design` writes), so after the hand-over
+(`_ck-code-lite/docs/design-system/`, the same files `/ck-code-lite:design` writes), so after the hand-over
 ck-code-lite sees the design as `linked` and its builds run the pixel loop on the same cache.
 
 ## Where the link comes from
@@ -11,7 +11,7 @@ ck-code-lite sees the design as `linked` and its builds run the pixel loop on th
 
 | Line | Means |
 |---|---|
-| `DESIGN: cached — <name> (<type>) · N cards` | `docs/design-system/` exists (a resume, or `/ck-code-lite:design` ran before the shot) — use it, no network |
+| `DESIGN: cached — <name> (<type>) · N cards` | `_ck-code-lite/docs/design-system/` exists (a resume, or `/ck-code-lite:design` ran before the shot) — use it, no network |
 | `DESIGN: link <uuid> — <url> (from <where>)` | a claude.ai/design link in the arguments or a source doc — link it ([§ Link](#link)) |
 | `DESIGN: artifact <id> — <url> (from <where>)` | a claude.ai artifact — where Claude Design projects now live once moved — link it ([§ Link from an artifact](#link-from-an-artifact)); an artifact that is not a design is skipped |
 | `DESIGN: figma <url> (from <where>)` | a Figma file only — not linked by a one-shot; read it as a source and name `/ck-code-lite:design <url>` in the report |
@@ -34,7 +34,7 @@ tool only — never `DesignSync`, never a write (`publish`, `delete`).
    `project/` — the type's own files (`index.html`, `SKILL.md`, `artifact-type/…`) are the
    editor, never cached. Read the kept non-binary files under 256 KiB in **one** `read` call
    with `paths`; each is saved to a local file the result names. `cp` each saved file to
-   `docs/design-system/cards/<its path minus project/>` (never retype it) and `shasum -a 256`
+   `_ck-code-lite/docs/design-system/cards/<its path minus project/>` (never retype it) and `shasum -a 256`
    it. Binary and oversized files are recorded as in [§ Link](#link) step 4.
 3. **Manifest.** `projectType: "design"`; `projectId` and `projectName` from compat.json's
    `source.projectId` and `title` (the artifact id when there is no `source`);
@@ -60,7 +60,7 @@ user's design.
 3. **Two links** — one system and one design pair: the first linked keeps `cards/<path>`, the
    second is `pairedProject` with its cards under `cards/paired/<path>`. Two of one type, or a
    third link → link the first per type and list the rest as gaps. Never more than two.
-4. **Cards.** `mkdir -p docs/design-system/cards`, `list_files`, then `get_file` every
+4. **Cards.** `mkdir -p _ck-code-lite/docs/design-system/cards`, `list_files`, then `get_file` every
    non-binary file under 256 KiB **in one message**. Write each to `cards/<path>` exactly as
    returned — `cp` the file when the tool output was saved to one, never retype or reflow it —
    and `shasum -a 256` it. A binary file is `cached: false, reason: binary`; one over 256 KiB
@@ -69,7 +69,7 @@ user's design.
    shared files), name and value verbatim. No custom property → the literal value, named
    `--ds-<category>-<name>` and marked `⚠️`. A property redefined under a theme selector is one
    token with a value per theme (`dark: … · light: …`, the selector named). Never invent a value.
-6. **Write** `docs/design-system/manifest.json` and `index.md` — below.
+6. **Write** `_ck-code-lite/docs/design-system/manifest.json` and `index.md` — below.
 7. Announce one line: `Design: <name> (<type>)[ + <paired>] — N cards cached, T tokens (W ⚠️)`.
 
 ### `manifest.json`
@@ -103,7 +103,7 @@ No frontmatter. Four sections:
   stylesheets are `Runtime` rows (cached, never ported).
 - `## Fidelity rules` — the five rules of [builder-contract.md § Design](builder-contract.md#design),
   verbatim.
-- `## Off-ramp` — delete `docs/design-system/` and set the `## Design` line to `none`.
+- `## Off-ramp` — delete `_ck-code-lite/docs/design-system/` and set the `## Design` line to `none`.
 
 The cache is committed with wave 0 and never gitignored.
 
@@ -137,7 +137,7 @@ T-09 screens: no card · components: no card — built from tokens
   `manifest.json` to that path, loads the cards' fonts, and ports the shared layout and the
   components two or more units use from their cards. Only T-01 materializes tokens.
 - `## Design` in `.ck-oneshot/ARCHITECTURE.md` reads
-  `- Claude Design: linked — <name>[ + <paired>] (docs/design-system/)`; the gate shows it.
+  `- Claude Design: linked — <name>[ + <paired>] (_ck-code-lite/docs/design-system/)`; the gate shows it.
 
 ## The unit prompt's design lines
 
@@ -145,7 +145,7 @@ T-09 screens: no card · components: no card — built from tokens
 and `tokensPath` from the manifest), under `## Design`:
 
 ```
-Design: <absolute path of docs/design-system> · tokens: <tokensPath>
+Design: <absolute path of _ck-code-lite/docs/design-system> · tokens: <tokensPath>
 Cards: <the unit's design-map line>
 ```
 

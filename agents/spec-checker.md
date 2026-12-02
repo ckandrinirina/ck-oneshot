@@ -20,7 +20,7 @@ You trace requirements to code. You read; you never fix.
   you check (`R1-01…R2-14`, or a list); its `## Requirements` lines read `R1-03 must <outcome>`
 - **plan** — the absolute path of the run's plan: each unit's `files:` and the requirement IDs
   its criteria start with (read it; never edit it)
-- **Or, for a design check**: the absolute path of `docs/design-system/`, the absolute path of
+- **Or, for a design check**: the absolute path of `_ck-code-lite/docs/design-system/`, the absolute path of
   `.ck-oneshot/design-map` and the unit IDs of your slice
 
 ## Outputs

@@ -1,8 +1,8 @@
-# docs/ARCHITECTURE.md — template
+# _ck-code-lite/docs/ARCHITECTURE.md — template
 
-ck-code-lite's `docs/ARCHITECTURE.md` template, the hand-over target. During the run the file is
+ck-code-lite's `_ck-code-lite/docs/ARCHITECTURE.md` template, the hand-over target. During the run the file is
 `.ck-oneshot/ARCHITECTURE.md`; `ck-shot handover` moves it, and its area docs from
-`.ck-oneshot/areas/` to `docs/areas/`. After the hand-over ck-code-lite's `build` reads the core
+`.ck-oneshot/areas/` to `_ck-code-lite/docs/areas/`. After the hand-over ck-code-lite's `build` reads the core
 and only the area docs a task's `files:` touch, so every core line is paid on every build.
 
 **One-shot budget: the core stays at or under 150 lines** — ck-code-lite splits it the moment
@@ -63,13 +63,13 @@ One line each, always with the reason. New decisions append at the bottom.
 
 ## Design
 
-- Claude Design: linked — Acme UI (docs/design-system/)
+- Claude Design: linked — Acme UI (_ck-code-lite/docs/design-system/)
 
 ## Areas
 
 | Area | Doc | Paths |
 |---|---|---|
-| billing | docs/areas/billing.md | src/billing/ |
+| billing | _ck-code-lite/docs/areas/billing.md | src/billing/ |
 ```
 
 `## Areas` is absent until the first split — a small project never has it.
@@ -115,7 +115,7 @@ anything the linter already enforces.
 
 **Design** — exactly one line, `Claude Design: linked | pending | none`, mirroring the files
 that carry the state. A one-shot writes it only as `linked`, when it cached a Claude Design
-project into `docs/design-system/` ([design.md](../skills/shot/references/design.md)); otherwise
+project into `_ck-code-lite/docs/design-system/` ([design.md](../skills/shot/references/design.md)); otherwise
 ck-code-lite's `start` and `design` write it, and a Figma link is linked after the hand-over
 with `/ck-code-lite:design <url>`.
 
@@ -134,7 +134,7 @@ ending in `/`, or single files. A task whose `files:` touch two areas gets both 
 owns. What stays in the core: the intro, `## Stack`, `## Commands`, the top level of
 `## Folder structure`, cross-cutting decisions and conventions, and the `## Areas` table.
 
-**The area doc** — `docs/areas/<area>.md`, same section rules as the core:
+**The area doc** — `_ck-code-lite/docs/areas/<area>.md`, same section rules as the core:
 
 ```markdown
 # <Area>
@@ -151,6 +151,6 @@ Omit a section with nothing in it. An area doc has the same one-page budget; an 
 150 lines, or more than about eight areas, is a project that has outgrown lite —
 `/ck-code:migrate` turns each area into a feature doc.
 
-**Routing is the `## Areas` table, and only it.** A doc under `docs/areas/` with no row is
+**Routing is the `## Areas` table, and only it.** A doc under `_ck-code-lite/docs/areas/` with no row is
 never read; a row whose doc is missing is flagged by `ck-lite context`. Never put an area
-doc under `docs/architecture/` — that directory marks a full ck-code project.
+doc under `_ck-code/docs/architecture/` — that directory marks a full ck-code project.

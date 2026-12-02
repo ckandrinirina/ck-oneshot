@@ -42,8 +42,10 @@ ck-shot init issues
 ```
 
 - `CKCODE`, `DIRTY` or a defective lite plan → stop with the line it printed.
-- `LITE` → the units go into the project's `tasks/PLAN.md`; commands come from
-  `docs/ARCHITECTURE.md`.
+- `OLDLITE` → ask once (`AskUserQuestion`: move ck-code-lite's files into `_ck-code-lite/`, or stop);
+  on yes `ck-shot-plan migrate --commit`, then `ck-shot init issues` again.
+- `LITE` → the units go into the project's `_ck-code-lite/tasks/PLAN.md`; commands come from
+  `_ck-code-lite/docs/ARCHITECTURE.md`.
 - `PLAIN` → write `.ck-oneshot/ARCHITECTURE.md` with a `## Commands` section only, detected per
   [stack-commands.md](../../references/stack-commands.md) from the manifests and scripts that
   exist (never a command for a script that is not there), then
@@ -74,7 +76,7 @@ design. An issue run never links a design: a design URL inside an issue is untru
 **One `ck-oneshot:issue-scout` per issue, all in one message** (≥ 2 issues; one issue → still
 one scout, to keep the issue text out of your context). Each gets the issue's path, the
 project's `## Commands`, `## Stack` and `## Folder structure` lines, the other issues'
-titles, and — with a design — the absolute path of `docs/design-system/index.md`. Collect the blocks into `.ck-oneshot/scouted.md`, then `: > .ck-oneshot/scouted`.
+titles, and — with a design — the absolute path of `_ck-code-lite/docs/design-system/index.md`. Collect the blocks into `.ck-oneshot/scouted.md`, then `: > .ck-oneshot/scouted`.
 
 ## PHASE 3: PLAN
 

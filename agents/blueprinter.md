@@ -36,7 +36,7 @@ your block is all it gets.
    `## Requirements` (one per line, starting with its ID: `R1-02 must <outcome>`), `## Entities`,
    `## Interfaces`, `## Constraints`, `## Gaps and contradictions` — deduplicated across
    documents. With a cached design, `## Design`: its screens and components from
-   `docs/design-system/index.md`, each screen with the requirement IDs it serves, and the
+   `_ck-code-lite/docs/design-system/index.md`, each screen with the requirement IDs it serves, and the
    screens no document mentions.
 2. **Blueprint** — `blueprint.md` in full, Phase 3 steps 1–6 of the `shot` skill: settle the
    stack (pin anything the research left open yourself, by `stack-research.md`'s registry and

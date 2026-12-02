@@ -201,8 +201,8 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 1. Bring `.ck-oneshot/ARCHITECTURE.md` up to date with `Edit`, by section, never a full
    rewrite: `## Stack` with every dependency installed during the run, `## Commands` confirmed
    by the last verify, a real `test:` line. Core ≤ 150 lines.
-2. `ck-shot handover` — moves the plan to `tasks/PLAN.md`, the architecture to
-   `docs/ARCHITECTURE.md`, area docs to `docs/areas/`, removes `.ck-oneshot/`. It refuses when a
+2. `ck-shot handover` — moves the plan to `_ck-code-lite/tasks/PLAN.md`, the architecture to
+   `_ck-code-lite/docs/ARCHITECTURE.md`, area docs to `_ck-code-lite/docs/areas/`, removes `.ck-oneshot/`. It refuses when a
    target exists; never force it.
 3. `git add -A && git commit -m "docs: hand over to ck-code-lite"`. Never push, never open a PR.
 
@@ -234,6 +234,6 @@ What still fails after that is reported, never hidden, and its unit stays `doing
   the sandbox to run either.
 - Never dispatch `fable`, never set effort above `high`; models come from `.ck-oneshot/models`.
 - Never use worktrees, branches or merges; never push; never open a PR.
-- Never write `tasks/VERSION.md` or `docs/architecture/` — they mark a ck-code project.
+- Never write `_ck-code/tasks/VERSION.md` or `_ck-code/docs/architecture/` — they mark a ck-code project.
 - Never call a `DesignSync` write method or publish to a design artifact; never build silently without a design the user linked.
 - Commits carry no AI attribution.

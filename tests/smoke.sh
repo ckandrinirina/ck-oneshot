@@ -41,7 +41,7 @@ echo '{}' > package.json
 has "greenfield: a manifest is an existing project" "EXISTING — manifest: package.json" "$(ck-shot greenfield)"
 rm package.json; mkdir src && echo "x" > src/app.ts
 has "greenfield: source is an existing project" "EXISTING — source files: src/app.ts" "$(ck-shot greenfield)"
-rm -r src; mkdir tasks && : > tasks/PLAN.md
+rm -r src; mkdir -p _ck-code-lite/tasks && : > _ck-code-lite/tasks/PLAN.md
 has "greenfield: a lite plan is an existing project" "EXISTING — a ck-code or ck-code-lite plan" "$(ck-shot greenfield)"
 
 # ---- design link -----------------------------------------------------------------
@@ -64,7 +64,7 @@ eq  "design: a claude.ai artifact (a moved Claude Design project) is a candidate
     "DESIGN: artifact LFh9uDPS6KcU1NiLZVVZSg — https://claude.ai/artifact/LFh9uDPS6KcU1NiLZVVZSg (from docs/art.md)" "$(ck-shot design)"
 eq  "design: a code-tab artifact link is a candidate too" \
     "DESIGN: artifact $U — https://claude.ai/code/artifact/$U (from arguments)" "$(ck-shot design "https://claude.ai/code/artifact/$U" | head -n 1)"
-mkdir -p docs/design-system && printf '{\n  "projectId": "%s",\n  "projectName": "Acme UI",\n  "projectType": "system",\n  "cards": [\n    { "path": "a.html", "cached": true },\n    { "path": "b.html", "cached": true }\n  ]\n}\n' "$U" > docs/design-system/manifest.json
+mkdir -p _ck-code-lite/docs/design-system && printf '{\n  "projectId": "%s",\n  "projectName": "Acme UI",\n  "projectType": "system",\n  "cards": [\n    { "path": "a.html", "cached": true },\n    { "path": "b.html", "cached": true }\n  ]\n}\n' "$U" > _ck-code-lite/docs/design-system/manifest.json
 eq  "design: a cached design wins over every link" "DESIGN: cached — Acme UI (system) · 2 cards" "$(ck-shot design "https://claude.ai/design/p/x")"
 has "status: names the cached design" "design: Acme UI" "$(ck-shot status)"
 eq  "greenfield: a design cache is not source" "GREENFIELD" "$(ck-shot greenfield)"
@@ -75,7 +75,7 @@ fresh plan; mkdir .ck-oneshot
 eq  "status: a run directory with nothing in it" "phase: intake" "$(ck-shot status | head -n 1)"
 has "status: names the helper's absolute path" "helper: $ROOT/bin/ck-shot" "$(ck-shot status)"
 has "plan: init writes the run's plan" "created .ck-oneshot/PLAN.md" "$(ck-shot plan init Demo 2>&1)"
-[ ! -e tasks/PLAN.md ] && ok "plan: tasks/PLAN.md untouched during the run" || bad "plan: tasks/PLAN.md untouched during the run"
+[ ! -e _ck-code-lite/tasks/PLAN.md ] && ok "plan: _ck-code-lite/tasks/PLAN.md untouched during the run" || bad "plan: _ck-code-lite/tasks/PLAN.md untouched during the run"
 out="$( { unit T-01 Foundation M — base "package.json, src/index.ts, src/shared/types.ts"
           for i in 02 03 04 05 06 07 08 09 10 11; do unit "T-$i" "Feature $i" S T-01 "f$i" "src/f$i.ts"; done; } | ck-shot plan add 2>&1)"
 has "plan: add through ck-shot" "added 11 tasks (T-01 … T-11)" "$out"
@@ -271,21 +271,26 @@ arch '- test: npm run test' '- build: npm run build' '- lint: (none)'
 mkdir -p .ck-oneshot/areas && printf '# Api\n\nThe API.\n' > .ck-oneshot/areas/api.md
 ck-shot plan "done" T-01 >/dev/null
 out="$(ck-shot handover 2>&1)"
-has "handover: reports the move" "handed over — tasks/PLAN.md, docs/ARCHITECTURE.md" "$out"
-[ -f tasks/PLAN.md ] && [ -f docs/ARCHITECTURE.md ] && ok "handover: lite layout written" || bad "handover: lite layout written"
-[ -f docs/areas/api.md ] && ok "handover: area docs moved" || bad "handover: area docs moved"
+has "handover: reports the move" "handed over — _ck-code-lite/tasks/PLAN.md, _ck-code-lite/docs/ARCHITECTURE.md" "$out"
+[ -f _ck-code-lite/tasks/PLAN.md ] && [ -f _ck-code-lite/docs/ARCHITECTURE.md ] && ok "handover: lite layout written" || bad "handover: lite layout written"
+[ -f _ck-code-lite/docs/areas/api.md ] && ok "handover: area docs moved" || bad "handover: area docs moved"
 [ ! -e .ck-oneshot ] && ok "handover: run directory removed" || bad "handover: run directory removed"
-[ ! -e tasks/VERSION.md ] && [ ! -d docs/architecture ] && ok "handover: nothing marks a ck-code project" || bad "handover: nothing marks a ck-code project"
-has "handover: the plan is lite-valid" "OK — 11 tasks" "$(CK_LITE_PLAN=tasks/PLAN.md ck-shot-plan check)"
-eq  "status: handed over" "phase: handed-over (tasks/PLAN.md)" "$(ck-shot status)"
+[ ! -e _ck-code/tasks/VERSION.md ] && [ ! -d _ck-code/docs/architecture ] && ok "handover: nothing marks a ck-code project" || bad "handover: nothing marks a ck-code project"
+has "handover: the plan is lite-valid" "OK — 11 tasks" "$(CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md ck-shot-plan check)"
+eq  "status: handed over" "phase: handed-over (_ck-code-lite/tasks/PLAN.md)" "$(ck-shot status)"
 mkdir .ck-oneshot && : > .ck-oneshot/PLAN.md && : > .ck-oneshot/ARCHITECTURE.md
-has "handover: refuses to overwrite a plan" "tasks/PLAN.md already exists" "$(ck-shot handover 2>&1)"
+has "handover: refuses to overwrite a plan" "_ck-code-lite/tasks/PLAN.md already exists" "$(ck-shot handover 2>&1)"
 
 # ---- issue runs ------------------------------------------------------------------
 echo "=== issue runs ==="
 commit_all() { git add -A && git commit -qm "$1"; }
-fresh ckcode; mkdir tasks && : > tasks/VERSION.md && commit_all base
+fresh ckcode; mkdir -p _ck-code/tasks && : > _ck-code/tasks/VERSION.md && commit_all base
 has "init issues: a ck-code project is refused" "CKCODE" "$(ck-shot init issues)"
+fresh oldcode; mkdir tasks && : > tasks/VERSION.md && commit_all base
+has "init issues: an older ck-code layout is refused" "CKCODE" "$(ck-shot init issues)"
+fresh oldlite; mkdir tasks docs && : > tasks/PLAN.md && : > docs/ARCHITECTURE.md && commit_all base
+has "init issues: an older lite layout is moved first" "OLDLITE" "$(ck-shot init issues)"
+has "greenfield: an older lite plan is an existing project" "EXISTING" "$(ck-shot greenfield)"
 fresh dirty; echo x > a.txt && commit_all base && echo y > a.txt
 out="$(ck-shot init issues)"; rc=$?
 has "init issues: a dirty tree is refused" "DIRTY" "$out"
@@ -334,14 +339,14 @@ has "finish: ends the run" "issue run finished" "$out"
 [ ! -d .ck-oneshot ] && ok "finish: the run directory is gone" || bad "finish: the run directory is gone"
 lacks "finish: the exclude line is removed" ".ck-oneshot" "$(cat .git/info/exclude)"
 
-fresh lite; mkdir -p tasks docs && printf '# ARCHITECTURE — L\n\n## Commands\n\n- test: true\n' > docs/ARCHITECTURE.md
-ck-shot-plan init L >/dev/null 2>&1 || CK_LITE_PLAN=tasks/PLAN.md ck-shot-plan init L >/dev/null
-unit T-01 "Existing" S — base "src/x.ts" | CK_LITE_PLAN=tasks/PLAN.md ck-shot-plan add >/dev/null && commit_all base
-has "init issues: a lite project keeps its own plan" "LITE — plan: tasks/PLAN.md · commands: docs/ARCHITECTURE.md" "$(ck-shot init issues)"
-has "plan: an issue run in a lite project writes tasks/PLAN.md" "added T-02" "$(unit T-02 "Fix #4" S — issue-4 "src/y.ts" | ck-shot plan add 2>&1)"
-eq  "plan: the run's commands come from docs/ARCHITECTURE.md" "test: true" "$(ck-shot plan commands)"
+fresh lite; mkdir -p _ck-code-lite/tasks _ck-code-lite/docs && printf '# ARCHITECTURE — L\n\n## Commands\n\n- test: true\n' > _ck-code-lite/docs/ARCHITECTURE.md
+ck-shot-plan init L >/dev/null 2>&1 || CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md ck-shot-plan init L >/dev/null
+unit T-01 "Existing" S — base "src/x.ts" | CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md ck-shot-plan add >/dev/null && commit_all base
+has "init issues: a lite project keeps its own plan" "LITE — plan: _ck-code-lite/tasks/PLAN.md · commands: _ck-code-lite/docs/ARCHITECTURE.md" "$(ck-shot init issues)"
+has "plan: an issue run in a lite project writes _ck-code-lite/tasks/PLAN.md" "added T-02" "$(unit T-02 "Fix #4" S — issue-4 "src/y.ts" | ck-shot plan add 2>&1)"
+eq  "plan: the run's commands come from _ck-code-lite/docs/ARCHITECTURE.md" "test: true" "$(ck-shot plan commands)"
 has "finish: a lite run checks the plan" "issue run finished" "$(ck-shot finish)"
-eq  "finish: the lite plan keeps the new unit" "2" "$(grep -c '^| T-' tasks/PLAN.md)"
+eq  "finish: the lite plan keeps the new unit" "2" "$(grep -c '^| T-' _ck-code-lite/tasks/PLAN.md)"
 
 # ---- the vendored writer ---------------------------------------------------------
 echo "=== vendored copies ==="
