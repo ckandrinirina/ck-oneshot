@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-02
+
+### Security
+- **ck-shot**: the commands gate fails closed. In a shot run `verify` and `smoke` refuse a flagged `## Commands` line the user did not accept before the gate too, not only after it (a resumed or out-of-order run ran them unchecked).
+- **ck-shot**: `## Commands` is read once per `verify`/`smoke` call; the commands that run are exactly the ones checked, so a line rewritten between the check and the run cannot slip through. `--steps` takes only `[a-z0-9-]` keys.
+
 ## [2.0.0] — 2026-12-02
 
 A stabilization major: every finding of an audit and an independent review, verified and fixed. The plan writer is the ck-code-lite 2.0.0 copy.
