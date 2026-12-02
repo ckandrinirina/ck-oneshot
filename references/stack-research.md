@@ -1,7 +1,7 @@
 # Stack research — current versions and current idioms
 
-Read by `shot` Phase 2 (the digest) and by a `unit-builder` only when it must name a dependency
-the blueprint did not pin. A model's memory of "the latest version" is the version it was trained
+Read by `shot` Phase 2 (the digest), by the blueprinter, and by the orchestrator when it pins the
+dependencies a builder named. A `unit-builder` never reads it: the pins reach it through the brief's `## Stack`. A model's memory of "the latest version" is the version it was trained
 on. **No version and no idiom is ever taken from memory.** Both are looked up once, written into
 the blueprint's `## Stack`, and every builder reads them from there.
 
@@ -26,26 +26,24 @@ never generic advice, never what the linter enforces. Nothing version-specific �
 
 ## 1. Version — the package registry
 
-**One foreground Bash call for every package at once**, with a hard timeout:
+**One foreground call for every package at once**, 15 s each, in parallel, with package names
+checked against a strict alphabet before any registry command sees them:
 
 ```bash
-for p in react vite vitest; do (printf '%s %s\n' "$p" "$(npm view "$p" version --fetch-timeout=15000 --fetch-retries=0 2>/dev/null || echo UNREACHABLE)") & done; wait
+ck-shot pin react vite vitest pip:fastapi cargo:axum go:github.com/labstack/echo/v4 gem:rails
 ```
 
-| Ecosystem | Command |
-|---|---|
-| npm | `npm view react version` |
-| PyPI | `pip index versions fastapi` (first line) |
-| crates.io | `cargo search axum --limit 1` |
-| Go | `go list -m github.com/labstack/echo/v4@latest` |
-| RubyGems | `gem search '^rails$' --remote` |
+It prints `<ecosystem>:<package> <version>` per package, in order, or `UNREACHABLE`. A bare name is
+npm; `pip:`, `cargo:`, `go:` and `gem:` choose the registry (`pip index versions`, `cargo search`,
+`go list -m …@latest`, `gem search`). `ck-shot pin --peers <pkg>` prints an npm package's
+`peerDependencies`.
 
 Record the **latest stable** — never a pre-release, `next`, `rc` or `canary`. A runtime (Node,
 Python, Go) is the current **LTS / stable** release. `UNREACHABLE` → the fallbacks below.
 
 **Peer compatibility.** Pinning every package to its own latest can pair majors that do not
 work together (a plugin one major behind its host). For every framework + plugin pair, the
-researcher checks the plugin's declared peer range (`npm view <plugin> peerDependencies`) and
+researcher checks the plugin's declared peer range (`ck-shot pin --peers <plugin>`) and
 pins the newest host the plugin accepts. A conflict the registry cannot settle is a gap at the gate.
 
 ## 2. Idioms — context7

@@ -1,6 +1,6 @@
 ---
 name: spec-checker
-description: Use when ck-oneshot:shot or ck-oneshot:issues has finished building and verifying and needs every requirement ID from the document digest traced to the code that implements it — file and line, or missing, or stubbed — or the UI units compared with the Claude Design cards they port, on a read-only pass before the last fix round.
+description: Use when ck-oneshot has built and verified and needs each digest requirement traced to code, or UI units compared with their design cards, read-only.
 tools: Read, Grep, Glob, REPL
 model: haiku
 effort: low
@@ -52,7 +52,8 @@ SUMMARY: cards <n> · match <n> · diff <n>
    the handler reads and writes what the requirement says, the screen is reachable from the app's
    entry. A function that exists but is never wired in is `PARTIAL`.
 3. Grep the whole source once for placeholders: `TODO`, `FIXME`, `not implemented`,
-   `throw new Error\(.*implement`, `pass  # `, `return null; //`, `lorem`. Each one inside a
+   `throw new Error\(.*implement`, `pass  # `, `return null; //`, `lorem`, and the foundation's
+   `built by T-[0-9]+` stub marker. Each one inside a
    requirement's path is a `STUB`.
 
 4. **Design check** — read `index.md`'s tokens, then each card and the unit files that port it,

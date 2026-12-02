@@ -13,8 +13,8 @@ same section after the hand-over, so lite's keys keep lite's meaning and the one
 - test: pnpm run test
 - test-one: pnpm run test -- {files}
 - test-e2e: pnpm exec playwright install chromium && pnpm run test:e2e
-- start: pnpm run start
-- smoke: http://127.0.0.1:3000/health
+- start: PORT=41731 pnpm run start
+- smoke: http://127.0.0.1:41731/health
 ```
 
 | Key | Who reads it | Rule |
@@ -29,6 +29,19 @@ same section after the hand-over, so lite's keys keep lite's meaning and the one
 | `smoke` | `ck-shot smoke` | `http://127.0.0.1:<port>/<path>` for a server, `exit` for a CLI, `(none)` for a library |
 
 `(none)` is a real value: `ck-shot verify` skips it.
+
+## Flagged commands
+
+`## Commands` is derived from documents nobody vetted, and `ck-shot verify` and `ck-shot smoke`
+run each line with `bash -c`. So `ck-shot commands` checks every line against the shapes of the
+base table below — the runner's `install`, `run <script>`, `exec playwright install chromium`,
+`cargo`, `go`, `uv sync`, `pip install -e .`, `mypy`, `ruff check .`, `pytest`, `node <file>`, a
+`cd <dir>` step, a `PORT=…` prefix, joined only by `&&` — and prints `FLAG <key>: <command>` for
+anything else (a pipe, `;`, a redirect, `$(…)`, a tool outside the table, a `smoke:` off
+`127.0.0.1`). A flagged line goes in the blueprinter's `COMMANDS:` block and is shown at the gate;
+**`--yes` never accepts one** (the run stops at the gate). `ck-shot commands --approve` records
+the flagged lines the user accepted; after the gate `verify` and `smoke` refuse any flagged line
+not recorded, so a command changed later still stops.
 
 ## Base table
 

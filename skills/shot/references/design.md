@@ -101,7 +101,7 @@ No frontmatter. Four sections:
 - `## Components` — table `group | name | card path | cached`. A design has no card groups: each
   page (`*.html`, `*.dc.html`) is a `Screens` row named after its file; scripts, JSON and
   stylesheets are `Runtime` rows (cached, never ported).
-- `## Fidelity rules` — the five rules of [builder-contract.md § Design](builder-contract.md#design),
+- `## Fidelity rules` — the five rules of [builder-contract-design.md](builder-contract-design.md),
   verbatim.
 - `## Off-ramp` — delete `_ck-code-lite/docs/design-system/` and set the `## Design` line to `none`.
 
@@ -113,70 +113,6 @@ A link the user gave that cannot be cached (no `DesignSync` or `Artifact` tool, 
 id, no matching name) is a gap the gate asks about: `Build without the design` / `Cancel`. With `--yes` it is a
 contradiction with no safe default — the run stops before the blueprint and names the link and
 the cause. Never build silently without a design the user linked.
-
-## Blueprint and the design map
-
-Phase 3 decides, once, which cards each UI unit ports (a UI unit touches components, pages,
-screens, layouts or styles — `.css .scss .tsx .jsx .vue .svelte .astro .html`, a native view).
-Write `.ck-oneshot/design-map`, one line per UI unit:
-
-```
-T-04 screens: screens/settings/index.html · components: components/button/index.html, components/toggle/index.html
-T-07 screens: paired/Mixer.dc.html · components: save→paired/Mixer.dc.html
-T-09 screens: no card · components: no card — built from tokens
-```
-
-- **Screens** — every `Screens` card becomes a screen the plan builds; a screen the docs name
-  with no card is `no card`. With a pair, the design's pages first, then a system `Screens` card.
-- **Components** — the system's component card first; else the screen that draws it.
-- **Units follow screens.** Cut UI units by screen where it fits the 2–8 file rule, so one unit
-  owns one card's markup.
-- **Foundation (T-01)** gains the design work every unit shares: it writes every
-  `## Foundations` token as CSS custom properties (or the stack's equivalent: a theme object, a
-  `_tokens.scss` partial) at the styles path from `## Folder structure`, sets `tokensPath` in
-  `manifest.json` to that path, loads the cards' fonts, and ports the shared layout and the
-  components two or more units use from their cards. Only T-01 materializes tokens.
-- `## Design` in `.ck-oneshot/ARCHITECTURE.md` reads
-  `- Claude Design: linked — <name>[ + <paired>] (_ck-code-lite/docs/design-system/)`; the gate shows it.
-
-## The unit prompt's design lines
-
-`ck-shot brief` adds them to every UI unit's brief (the unit's design-map line, the cache path
-and `tokensPath` from the manifest), under `## Design`:
-
-```
-Design: <absolute path of _ck-code-lite/docs/design-system> · tokens: <tokensPath>
-Cards: <the unit's design-map line>
-```
-
-The builder reads `index.md`, then each card on its line, and ports them by
-[builder-contract.md § Design](builder-contract.md#design). A non-UI unit gets no design lines.
-A fixer on a UI file gets the same two lines.
-
-## Design check (Phase 7)
-
-Card review, not pixels: a one-shot never shoots or diffs screens. One
-`ck-oneshot:spec-checker` per ~6 screen cards, `model: sonnet`, in the same message as the
-requirement checks, given the design map and the cache path. Its `DESIGN` lines go to the
-owning unit's fixer with the requirement lines, in the same fix round. The rendered
-render-and-diff loop runs later, in `/ck-code-lite:build`, on the same cache.
-
-## In an issue run
-
-`/ck-oneshot:issues` uses a design only when `ck-shot design` prints `DESIGN: cached` — it never
-links one, and never from an issue's text. The rest is this file, cut to the fixes:
-
-- Each `issue-scout` returns a `CARDS` line (the cards the fix's UI follows) and flags a
-  `design conflict` when the issue asks for what a card contradicts. `.ck-oneshot/design-map`
-  holds the CARDS lines.
-- A conflict is built only when the user ticks it at the gate (`--yes` never does). Its unit
-  departs from the cards named in the conflict and follows them everywhere else.
-- Builders and fixers get the `Design:` and `Cards:` lines of
-  [§ The unit prompt's design lines](#the-unit-prompts-design-lines); `tokensPath` is the
-  project's (never `pending`: an existing UI already wrote it — if it is `pending`, the tokens
-  are a gap, never materialized by an issue fix).
-- The design check of [§ Design check](#design-check-phase-7) runs once at the final verify,
-  over the design-map's units only.
 
 ## Rules
 

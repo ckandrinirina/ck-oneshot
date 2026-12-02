@@ -7,9 +7,22 @@
 #                                      refuses a ck-code project, a dirty tree, a live run
 #   ck-shot issues fetch <N|URL>…|--open [--label L] [--limit N]   save GitHub issues as data
 #   ck-shot issues list                the saved issues, one line each
-#   ck-shot finish                     end an issue run: check the plan, remove .ck-oneshot/
+#   ck-shot finish                     end an issue run: check the plan, remove .ck-oneshot/ (and the branch
+#                                      this run created when nothing was committed on it)
+#   ck-shot branch                     issue run: on the default branch, create ck-oneshot/issues-<YYYYMMDD>
+#                                      (-2, -3 … when taken); on any other branch, stay on it
 #   ck-shot greenfield                 GREENFIELD, or EXISTING with the reason (exit 1)
 #   ck-shot status                     where a run stands: phase, plan counts, last verify
+#   ck-shot mark <name> [value]        write a run marker (approved engine wave0 built blueprinted fetched
+#                                      scouted planned baselined); wave0 and built default to the HEAD SHA
+#   ck-shot commands [--check|--approve]  the ## Commands lines; FLAG on any that is not a base-table shape
+#                                      (exit 1 with --check); --approve records the flagged lines the gate
+#                                      showed and the user accepted
+#   ck-shot pin [--peers] <pkg>…       the latest stable version per package from its registry (npm: pip:
+#                                      cargo: go: gem: prefixes; bare = npm), 15 s each, in parallel
+#   ck-shot foundation                 the foundation units still to build (T-01, plus group: foundation), or none
+#   ck-shot left [--reset]             units not done and the todo units that can never be scheduled behind
+#                                      them; --reset puts every doing unit without a done verdict back to todo
 #   ck-shot design [text…]             the design to build from: cached (_ck-code-lite/docs/design-system/),
 #                                      a claude.ai/design or claude.ai artifact link (in the text,
 #                                      then in the sources), a Figma link, or none
@@ -25,17 +38,19 @@
 #                                      A test-e2e step the sandbox or a busy port stops is BLOCKED
 #                                      (exit 3) or BUSY (exit 4), never an error for a fixer
 #   ck-shot smoke [--deadline S]       start the app once and probe it (see ## Commands smoke:)
-#   ck-shot brief <T-NN>… [--note L]   write each unit's brief to .ck-oneshot/briefs/T-NN.md (its
-#                                      section, requirement lines, contracts, ## Stack, ## Conventions,
-#                                      design lines, issue path; an e2e unit's journey files) and print
-#                                      BRIEF T-NN <absolute path>
-#   ck-shot verdicts <T-NN>…           the verdict files builders and fixers wrote, cut to what needs
-#                                      action: status per unit, deps, contract requests, stubs, notes
+#   ck-shot brief <T-NN>… [--note L] [--paths]   write each unit's brief to <root>/.ck-oneshot/briefs/T-NN.md
+#                                      (its section, requirement lines, contracts, ## Stack, ## Conventions,
+#                                      design lines, issue path; an e2e unit's journey files) and print one
+#                                      count line (--paths: BRIEF T-NN <absolute path> per unit)
+#   ck-shot verdicts <T-NN>…           the verdict files builders and fixers wrote, cut to the exceptions:
+#                                      a unit that is not plainly done, or has deps, requests, stubs, notes;
+#                                      then one line with the counts
 #   ck-shot settle <T-NN>…             mark done every unit whose verdict is done and whose files have
 #                                      no error in the last verify (an e2e unit: once test-e2e passed);
 #                                      note what is left on the others
-#   ck-shot handover                   move the run's plan and architecture doc into the
-#                                      ck-code-lite layout, then remove .ck-oneshot/
+#   ck-shot handover [--done]          move the run's plan and architecture doc into the ck-code-lite layout and
+#                                      leave .ck-oneshot/handed-over (the commit that follows is still a run's:
+#                                      no AI attribution); --done removes .ck-oneshot/ after that commit
 #
 # ## Commands keys read (beside lite's test, test-one, test-e2e, build, lint):
 #   install: <cmd>     typecheck: <cmd>     start: <cmd>
@@ -43,7 +58,9 @@
 #     http → `start` runs in the background of this one call; PASS on any HTTP answer below 500
 #     exit → `start` must exit 0 (a CLI: `node dist/cli.js --help`)
 # Everything runs in the foreground of the caller's Bash call and kills what it started before
-# it returns, so it works under the Claude Code sandbox — except that the sandbox may refuse to
+# it returns, so it works under the Claude Code sandbox. Give that call timeout 600000: each verify
+# step stops at CK_SHOT_STEP_TIMEOUT seconds (540) and is reported FAIL (timeout), the whole verify at
+# CK_SHOT_VERIFY_BUDGET (570); verify.last reads RUNNING until it finishes. The sandbox may refuse to
 # open a port: smoke then prints BLOCKED and exits 3, and BUSY (exit 4) when another program already
 # answers on the probe's port. Exit 0 ok, 1 failed, 2 usage error.
 # Bash 3.2, BWK awk.
@@ -173,6 +190,9 @@ cmd_design() {
 }
 
 cmd_status() {
+  if [ -f "$RUN_DIR/handed-over" ]; then
+    echo "phase: handed-over (_ck-code-lite/tasks/PLAN.md) — commit, then ck-shot handover --done"; return 0
+  fi
   if [ ! -d "$RUN_DIR" ]; then
     if [ -f _ck-code-lite/tasks/PLAN.md ]; then echo "phase: handed-over (_ck-code-lite/tasks/PLAN.md)"; else echo "phase: none"; fi
     return 0
@@ -182,14 +202,16 @@ cmd_status() {
     for m in fetched scouted planned approved baselined built; do [ -f "$RUN_DIR/$m" ] && ip="$m"; done
     echo "mode: issues ($(cat "$RUN_DIR/kind" 2>/dev/null || echo ?))"
     echo "phase: $ip"
+    echo "root: $PWD"
     [ -d "$RUN_DIR/issues" ] && echo "issues: $(find "$RUN_DIR/issues" -name '*.md' | wc -l | tr -d ' ')"
     [ -f "$(plan_file)" ] && plan open 2>/dev/null | tail -n 1
     [ -f "$LOG_DIR/verify.last" ] && echo "last verify: $(cat "$LOG_DIR/verify.last")"
     return 0
   fi
+  # `blueprinted` is the blueprinter's last write: a PLAN.md without it is a blueprint that stopped
   local phase="intake"
   [ -f "$RUN_DIR/digest.md" ] && phase="digested"
-  [ -f "$RUN_DIR/PLAN.md" ] && phase="blueprinted"
+  [ -f "$RUN_DIR/blueprinted" ] && phase="blueprinted"
   [ -f "$RUN_DIR/approved" ] && phase="approved"
   [ -f "$RUN_DIR/wave0" ] && phase="building"
   [ -f "$RUN_DIR/built" ] && phase="verifying"
@@ -198,6 +220,7 @@ cmd_status() {
   [ -f _ck-code-lite/docs/design-system/manifest.json ] && echo "design: $(cmd_design | sed 's/^DESIGN: cached — //')"
   if [ -f "$RUN_DIR/PLAN.md" ]; then plan open 2>/dev/null | tail -n 1; fi
   [ -f "$LOG_DIR/verify.last" ] && echo "last verify: $(cat "$LOG_DIR/verify.last")"
+  echo "root: $PWD"
   echo "helper: $HERE/ck-shot"
   return 0
 }
@@ -209,18 +232,25 @@ cmd_line() { # the ## Commands value of a key, empty when absent or (none)
     f && index($0, "- " k ": ") == 1 { v = substr($0, length(k) + 5); if (v != "(none)") print v; exit }'
 }
 
-# file:line references in a log → "path<TAB>first matching line", deduplicated by path
+# file:line references in a log → "path<TAB>first matching line", deduplicated by path.
+# A path piece is plain characters or a framework route segment: [id], (group), +page, $slug.
 error_files() {
   awk -v root="$PWD/" '
+    BEGIN {
+      E = "tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro|py|go|rs|rb|php|java|kt|cs|css|scss|html|prisma|sql|swift|dart|cpp|hpp|exs|ex|scala|c|h"
+      P = "([A-Za-z0-9_.@/+$-]|\\[[A-Za-z0-9_.-]+\\]|\\([A-Za-z0-9_.-]+\\))+"
+      ALONE = "^" P "\\.(tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro)$"
+      REF = P "\\.(" E ")[:(][0-9]+"
+    }
     { line = $0; gsub(/\033\[[0-9;]*m/, "", line)
       # eslint "stylish": the file alone on a line, its problems indented below it
-      if (line ~ /^[A-Za-z0-9_.@\/-]+\.(tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro)$/) {
+      if (line ~ ALONE) {
         f = line; if (index(f, root) == 1) f = substr(f, length(root) + 1); sub(/^\.\//, "", f)
         if (!(f in seen)) { seen[f] = 1; order[++n] = f; pend = f }
         next }
       if (pend != "" && line ~ /^ +[0-9]+:[0-9]+ +error/) { if (first[pend] == "") first[pend] = line; next }
       s = line
-      while (match(s, /[A-Za-z0-9_.@\/-]+\.(tsx|ts|jsx|js|mjs|cjs|mts|cts|vue|svelte|astro|py|go|rs|rb|php|java|kt|cs|css|scss|html|prisma|sql)([:(][0-9]+)/)) {
+      while (match(s, REF)) {
         f = substr(s, RSTART, RLENGTH); sub(/[:(][0-9]+$/, "", f)
         if (index(f, root) == 1) f = substr(f, length(root) + 1)
         sub(/^\.\//, "", f)
@@ -229,12 +259,132 @@ error_files() {
     END { for (i = 1; i <= n; i++) if (first[order[i]] != "") printf "%s\t%s\n", order[i], first[order[i]] }'
 }
 
+# <map> <path> → "T-NN<TAB>owned path": the exact owner, else the one owned path that ends in
+# /<path> (a monorepo step run as `cd web && tsc` prints paths relative to web/); else no unit.
+owner_of() {
+  printf '%s\n' "$1" | awk -F'\t' -v p="$2" '
+    $1 == p { o = $2; full = $1; exact = 1 }
+    !exact && length($1) > length(p) && substr($1, length($1) - length(p)) == "/" p { n++; so = $2; sf = $1 }
+    END { if (exact) print o "\t" full; else if (n == 1) print so "\t" sf; else print "\t" p }'
+}
+
+# ---- ## Commands: which lines are the base table's, which came from somewhere else ----------
+# The blueprint's ## Commands may have been derived from documents nobody vetted, and verify and
+# smoke run each line through `bash -c`. A line that is not a base-table shape (stack-commands.md)
+# is FLAGGED: the gate shows it, and nothing runs it until the user has accepted it there.
+
+commands_rows() { # key<TAB>value for every ## Commands line that has a value
+  local a; a="$(arch_file)"; [ -f "$a" ] || a="_ck-code-lite/docs/ARCHITECTURE.md"
+  [ -f "$a" ] || return 0
+  tr -d '\r' < "$a" | awk '/^## Commands/ {f = 1; next} f && /^## / {exit}
+    f && match($0, /^- [a-z0-9-]+: /) { k = substr($0, 3, RLENGTH - 4); v = substr($0, RLENGTH + 1)
+      sub(/ +$/, "", v)
+      # a TAB or any control character could hide a second command from the key<TAB>value split:
+      # show it as <CTRL> (which no base-table shape allows) so the line is flagged, never approvable
+      if (v ~ /[[:cntrl:]]/) gsub(/[[:cntrl:]]/, "<CTRL>", v)
+      if (v != "" && v != "(none)") print k "\t" v }'
+}
+
+flag_rows() { # stdin key<TAB>value → the rows that are not base-table shapes
+  awk -F'\t' '
+    BEGIN {
+      R = "(npm|pnpm|yarn|bun)"; S = "[A-Za-z0-9:_.-]+"; A = "[A-Za-z0-9_./={}:-]+"
+      n = 0
+      pat[++n] = "^" R " (install|ci)( --frozen-lockfile| --immutable)?$"
+      pat[++n] = "^npm ci$"
+      pat[++n] = "^" R " run " S "( -- " A "( " A ")*)?$"
+      pat[++n] = "^(" R " exec|npx|bunx) (-y )?playwright install chromium$"
+      pat[++n] = "^(" R " exec|npx|bunx) (-y )?(tsc|eslint|vitest|jest|biome|playwright)( " A ")*$"
+      pat[++n] = "^cargo (fetch|check|build|clippy|test)( --?[A-Za-z-]+)*$"
+      pat[++n] = "^cargo run( --release)?( -- --help)?$"
+      pat[++n] = "^go mod download$"
+      pat[++n] = "^go (vet|build|test) \\./\\.\\.\\.$"
+      pat[++n] = "^uv sync$"
+      pat[++n] = "^pip install -e \\.$"
+      pat[++n] = "^mypy [A-Za-z0-9_./-]+$"
+      pat[++n] = "^ruff check \\.$"
+      pat[++n] = "^(uv run )?pytest( [A-Za-z0-9_./-]+)?$"
+      pat[++n] = "^cd [A-Za-z0-9_./-]+$"
+      pat[++n] = "^node [A-Za-z0-9_./-]+( --help| --version)?$"
+      pat[++n] = "^(uv run |python3? -m )?(uvicorn|gunicorn|flask|fastapi) [A-Za-z0-9_.:/= -]+$"
+    }
+    function seg_ok(g,   i) {
+      sub(/^ +/, "", g); sub(/ +$/, "", g)
+      while (g ~ /^(PORT|HOST|NODE_ENV|CI)=[A-Za-z0-9_.:\/-]+ /) sub(/^(PORT|HOST|NODE_ENV|CI)=[A-Za-z0-9_.:\/-]+ +/, "", g)
+      for (i = 1; i <= n; i++) if (g ~ pat[i]) return 1
+      return 0
+    }
+    function cmd_ok(v,   parts, k, i, w) {
+      w = v; gsub(/\{files\}/, "", w); gsub(/ && /, " ", w)
+      if (w ~ /[;|`$<>&\\(){}]/) return 0
+      k = split(v, parts, / && /)
+      for (i = 1; i <= k; i++) if (!seg_ok(parts[i])) return 0
+      return 1
+    }
+    NF >= 2 {
+      v = $2
+      if ($1 == "smoke") { if (v == "exit" || v ~ /^http:\/\/(127\.0\.0\.1|localhost):[0-9]+(\/[A-Za-z0-9_.\/?=%-]*)?$/) next; print; next }
+      if (!cmd_ok(v)) print }'
+}
+
+# flagged rows the gate has not shown the user: `commands --approve` records the ones it showed
+commands_unapproved() {
+  local flagged; flagged="$(commands_rows | flag_rows)"
+  [ -n "$flagged" ] || return 0
+  [ -f "$RUN_DIR/commands-ok" ] || { printf '%s\n' "$flagged"; return 0; }
+  # a line with a control character is never approvable
+  { printf '%s\n' "$flagged" | grep -F '<CTRL>' || true
+    printf '%s\n' "$flagged" | grep -vF '<CTRL>' | grep -vxFf "$RUN_DIR/commands-ok" || true; }
+}
+
+# Once the gate has passed, a shot run runs only base-table commands and the ones the user accepted.
+guard_commands() {
+  [ "$(run_mode)" = shot ] && [ -f "$RUN_DIR/approved" ] || return 0
+  local bad; bad="$(commands_unapproved)"
+  [ -z "$bad" ] || { printf '%s\n' "$bad" | awk -F'\t' '{ printf "REFUSED %s: %s\n", $1, $2 }'
+    die "## Commands holds a command that is not a base-table shape and was not accepted at the gate — run ck-shot commands; nothing was run"; }
+}
+
+cmd_commands() {
+  local mode=list rows flagged
+  case "${1:-}" in --check) mode=check ;; --approve) mode=approve ;; "") ;; *) die "commands takes --check or --approve" ;; esac
+  rows="$(commands_rows)"
+  [ -n "$rows" ] || { echo "COMMANDS: none — no ## Commands in $(arch_file)"; return 0; }
+  printf 'COMMANDS: %s\n' "$(printf '%s\n' "$rows" | awk -F'\t' '{ printf "%s%s: %s", (NR > 1 ? " · " : ""), $1, $2 }')"
+  flagged="$(printf '%s\n' "$rows" | flag_rows)"
+  if [ -z "$flagged" ]; then echo "commands: all base-table shapes"; return 0; fi
+  printf '%s\n' "$flagged" | awk -F'\t' '{ printf "FLAG %s: %s — not a base-table command\n", $1, $2 }'
+  case "$mode" in
+    approve) printf '%s\n' "$flagged" | grep -vF '<CTRL>' > "$RUN_DIR/commands-ok" || true; echo "commands: $(printf '%s\n' "$flagged" | wc -l | tr -d ' ') flagged line(s) approved" ;;
+    check) echo "commands: FLAGGED — show them at the gate; --yes does not accept them"; return 1 ;;
+    *) echo "commands: FLAGGED — the gate shows them; nothing runs them until the user accepts" ;;
+  esac
+}
+
 run_step() { # name cmd → 0 pass, 1 fail; log in $LOG_DIR/<name>.log
-  local name="$1" cmd="$2" rc
+  local name="$1" cmd="$2" rc limit budget left log="$LOG_DIR/$1.log"
+  limit="${CK_SHOT_STEP_TIMEOUT:-540}"; budget="${CK_SHOT_VERIFY_BUDGET:-570}"
+  case "$limit" in ''|*[!0-9]*) limit=540 ;; esac; case "$budget" in ''|*[!0-9]*) budget=570 ;; esac
+  # the whole call lives inside the caller's Bash timeout: no step may outlast what is left of it
+  left=$((budget - (SECONDS - ${VERIFY_T0:-$SECONDS}))); [ $left -lt 5 ] && left=5
+  [ $left -lt "$limit" ] && limit=$left
   printf 'STEP %s: %s\n' "$name" "$cmd"
-  bash -c "$cmd" > "$LOG_DIR/$name.log" 2>&1 </dev/null; rc=$?
+  set -m
+  bash -c "$cmd" > "$log" 2>&1 </dev/null &
+  local pid=$! t0=$SECONDS
+  set +m
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $((SECONDS - t0)) -ge "$limit" ]; then
+      { kill -TERM -- "-$pid" || kill -TERM "$pid"; sleep 1; kill -KILL -- "-$pid"; wait "$pid"; } 2>/dev/null
+      echo "ck-shot: step $name stopped after ${limit}s (CK_SHOT_STEP_TIMEOUT / CK_SHOT_VERIFY_BUDGET)" >> "$log"
+      echo "  FAIL (timeout after ${limit}s) — $log"
+      return 1
+    fi
+    sleep 0.2
+  done
+  wait "$pid"; rc=$?
   if [ $rc -eq 0 ]; then echo "  PASS"; return 0; fi
-  echo "  FAIL (exit $rc) — $LOG_DIR/$name.log"
+  echo "  FAIL (exit $rc) — $log"
   return 1
 }
 
@@ -249,7 +399,9 @@ cmd_verify() {
     --baseline) baseline=1 ;;
     --steps) [ -n "${2:-}" ] || die "--steps needs a list"; steps="$2"; shift ;;
     *) die "unknown verify flag: $1" ;; esac; shift; done
+  guard_commands
   mkdir -p "$LOG_DIR"; : > "$LOG_DIR/errors"
+  echo RUNNING > "$LOG_DIR/verify.last"; VERIFY_T0=$SECONDS
   [ $baseline = 0 ] && [ -f "$LOG_DIR/baseline" ] && known="$(grep -v '^STEP ' "$LOG_DIR/baseline")"
   local failed="" s cmd map ran="" blocked="" why
   if [ $install = 1 ]; then
@@ -273,12 +425,19 @@ cmd_verify() {
   fi
   printf '%s\n' "$ran" > "$LOG_DIR/steps.last"
   if [ $baseline = 1 ]; then
+    # a project that cannot even install is not a baseline: nothing to compare later runs with
+    case ",$failed," in *,install,*)
+      rm -f "$LOG_DIR/baseline" "$RUN_DIR/baselined"; echo "FAIL install" > "$LOG_DIR/verify.last"
+      echo "BASELINE: FAILED — install fails before the run (see $LOG_DIR/install.log): the project is broken, and fixing that is not one of the issues"
+      return 1 ;; esac
     { for s in $(printf '%s' "$failed" | tr ',' ' '); do
         echo "STEP $s"
         error_files < "$LOG_DIR/$s.log" | while IFS="$(printf '\t')" read -r f l; do errkey "$f" "$l"; echo; done
+        # a failure no error line can be read from is remembered whole, so it is still KNOWN later
+        [ -n "$(error_files < "$LOG_DIR/$s.log" | head -n 1)" ] || echo "UNPARSED $s"
       done; } > "$LOG_DIR/baseline"
-    if [ -z "$failed" ]; then echo "BASELINE: clean — every step passes before the run"
-    else echo "BASELINE: already failing before the run — $failed ($(grep -vc '^STEP ' "$LOG_DIR/baseline") error line(s) recorded as KNOWN)"; fi
+    if [ -z "$failed" ]; then echo "BASELINE: clean — every step passes before the run"; echo "BASELINE clean" > "$LOG_DIR/verify.last"
+    else echo "BASELINE: already failing before the run — $failed ($(grep -vc '^STEP ' "$LOG_DIR/baseline") error line(s) recorded as KNOWN)"; echo "BASELINE failing:$failed" > "$LOG_DIR/verify.last"; fi
     : > "$RUN_DIR/baselined" 2>/dev/null
     return 0
   fi
@@ -295,15 +454,19 @@ cmd_verify() {
   map="$(ownership 2>/dev/null)"
   { for s in $(printf '%s' "$failed" | tr ',' ' '); do
     error_files < "$LOG_DIR/$s.log" | while IFS="$(printf '\t')" read -r f l; do
-      o="$(printf '%s\n' "$map" | awk -F'\t' -v p="$f" '$1 == p { o = $2 } END { print o }')"
+      r="$(owner_of "$map" "$f")"; o="${r%%$'\t'*}"; rf="${r#*$'\t'}"
       if [ -n "$known" ] && printf '%s\n' "$known" | grep -qxF "$(errkey "$f" "$l")"; then
-        printf 'KNOWN %s %s — %s\n' "${o:-UNOWNED}" "$f" "$(printf '%s' "$l" | cut -c1-200)"; continue
+        printf 'KNOWN %s %s — %s\n' "${o:-UNOWNED}" "$rf" "$(printf '%s' "$l" | cut -c1-200)"; continue
       fi
-      printf 'ERROR %s %s — %s\n' "${o:-UNOWNED}" "$f" "$(printf '%s' "$l" | cut -c1-200)"
+      printf 'ERROR %s %s — %s\n' "${o:-UNOWNED}" "$rf" "$(printf '%s' "$l" | cut -c1-200)"
     done
     if [ -z "$(error_files < "$LOG_DIR/$s.log" | head -n 1)" ]; then
-      echo "ERROR UNOWNED (no file named) — last lines of $LOG_DIR/$s.log:"
-      tail -n 15 "$LOG_DIR/$s.log" | sed 's/^/  /'
+      if [ -n "$known" ] && printf '%s\n' "$known" | grep -qxF "UNPARSED $s"; then
+        echo "KNOWN UNOWNED (no file named) — $s failed the same way before the run"
+      else
+        echo "ERROR UNOWNED (no file named) — last lines of $LOG_DIR/$s.log:"
+        tail -n 15 "$LOG_DIR/$s.log" | sed 's/^/  /'
+      fi
     fi
   done; } | tee "$LOG_DIR/errors"
   # every failing step already failed before the run, with nothing new: not this run's doing
@@ -311,9 +474,12 @@ cmd_verify() {
     local new=0 s2
     for s2 in $(printf '%s' "$failed" | tr ',' ' '); do
       grep -qx "STEP $s2" "$LOG_DIR/baseline" || { new=1; break; }
+      if [ -z "$(error_files < "$LOG_DIR/$s2.log" | head -n 1)" ]; then
+        printf '%s\n' "$known" | grep -qxF "UNPARSED $s2" || { new=1; break; }
+        continue
+      fi
       if [ -n "$(error_files < "$LOG_DIR/$s2.log" | while IFS="$(printf '\t')" read -r f l; do
             printf '%s\n' "$known" | grep -qxF "$(errkey "$f" "$l")" || echo new; done)" ]; then new=1; break; fi
-      [ -n "$(error_files < "$LOG_DIR/$s2.log" | head -n 1)" ] || { new=1; break; }
     done
     if [ $new = 0 ]; then
       echo "VERIFY: PASS — only failures that existed before the run ($failed)"
@@ -350,6 +516,7 @@ cmd_smoke() {
   while [ $# -gt 0 ]; do case "$1" in
     --deadline) case "${2:-}" in ''|*[!0-9]*) die "--deadline needs seconds" ;; esac; deadline="$2"; shift ;;
     *) die "unknown smoke flag: $1" ;; esac; shift; done
+  guard_commands
   mkdir -p "$LOG_DIR"
   local start probe log="$LOG_DIR/smoke.log"
   start="$(cmd_line start)"; probe="$(cmd_line smoke)"
@@ -421,17 +588,23 @@ section_of() { # <file> <heading> — the body of "## <heading>" up to the next 
 
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "${1#./}" ;; esac; }
 
+# the unit's files: list, one path per line, ./ stripped
+unit_files() { printf '%s\n' "$1" | sed -n 's/.* · files: //p' | head -n 1 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#^\./##' | grep -v '^$'; }
+
+has_test_file() { printf '%s\n' "$1" | grep -qE '\.(test|spec)\.[A-Za-z]+$|_test\.[A-Za-z]+$|(^|/)test_[^/]*\.py$'; }
+
 cmd_brief() {
-  local ids="" notes="" id
+  local ids="" notes="" id paths=0 count=0
   while [ $# -gt 0 ]; do case "$1" in
     --note) [ -n "${2:-}" ] || die "--note needs a line"; notes="$notes$2"$'\n'; shift ;;
+    --paths) paths=1 ;;
     T-[0-9]*) ids="$ids $1" ;;
-    *) die "brief takes T-NN IDs and --note <line>, got: $1" ;; esac; shift; done
+    *) die "brief takes T-NN IDs, --note <line> and --paths, got: $1" ;; esac; shift; done
   [ -n "$ids" ] || die "brief needs at least one T-NN"
   [ -d "$RUN_DIR" ] || die "no $RUN_DIR/ — briefs belong to a run"
   mkdir -p "$RUN_DIR/briefs" "$RUN_DIR/verdicts"
   local arch; arch="$(arch_file)"
-  local contract; contract="$(CDPATH='' cd -- "$HERE/../skills/shot/references" && pwd -P)/builder-contract.md"
+  local refs contract; refs="$(CDPATH='' cd -- "$HERE/../skills/shot/references" && pwd -P)"; contract="$refs/builder-contract.md"
   local stack conv; stack="$(section_of "$arch" Stack)"; conv="$(section_of "$arch" Conventions)"
   local tokens=""; [ -f _ck-code-lite/docs/design-system/manifest.json ] && \
     tokens="$(sed -n 's/^ *"tokensPath": *"\(.*\)",*$/\1/p' _ck-code-lite/docs/design-system/manifest.json | head -n 1)"
@@ -444,6 +617,9 @@ cmd_brief() {
       printf '# Brief — %s\n\n' "$(printf '%s\n' "$sec" | sed -n 's/^## //p' | head -n 1)"
       printf 'Root: %s\n' "$PWD"
       printf 'Builder rules: %s\n' "$contract"
+      [ -f "$RUN_DIR/design-map" ] && awk -v id="$id" '$1 == id { f = 1 } END { exit !f }' "$RUN_DIR/design-map" && \
+        printf 'Builder design rules: %s\n' "$refs/builder-contract-design.md"
+      has_test_file "$(unit_files "$sec")" && printf 'Builder test rules: %s\n' "$refs/builder-contract-tests.md"
       printf 'Verdict file: %s\n' "$(abs "$RUN_DIR/verdicts/$id.md")"
       printf '\n## Section\n\n%s\n' "$sec"
       if [ -f "$RUN_DIR/digest.md" ]; then
@@ -494,8 +670,10 @@ cmd_brief() {
       fi
       [ -n "$notes" ] && printf '\n## From the orchestrator\n\n%s' "$notes"
     } > "$out"
-    printf 'BRIEF %s %s\n' "$id" "$(abs "$out")"
+    count=$((count + 1))
+    [ $paths = 1 ] && printf 'BRIEF %s %s\n' "$id" "$(abs "$out")"
   done
+  printf 'BRIEFS: %d written to %s/%s/briefs/T-NN.md\n' "$count" "$PWD" "$RUN_DIR"
 }
 
 vfield() { # <file> <key> — the value after "key:", list brackets kept
@@ -506,36 +684,98 @@ vlist() { vfield "$1" "$2" | sed 's/^\[//; s/\]$//; s/^[[:space:]]*//'; }  # emp
 
 cmd_verdicts() {
   [ $# -gt 0 ] || die "verdicts needs at least one T-NN"
-  local id f fx st n=0 done=0 part=0 blk=0 miss=0 deps="" v
+  local id f fx st n=0 done=0 part=0 blk=0 miss=0 deps="" v k head body
   for id in "$@"; do
     f="$RUN_DIR/verdicts/$id.md"; fx="$RUN_DIR/verdicts/$id.fix.md"
     if [ ! -f "$f" ] && [ ! -f "$fx" ]; then echo "$id MISSING — no verdict file ($f)"; miss=$((miss + 1)); continue; fi
     st="$(vfield "$f" status)"; [ -n "$st" ] || st="?"
     n="$(vlist "$f" files_written | awk -F', *' 'NF { print NF; exit }')"
     case "$st" in done) done=$((done + 1)) ;; partial) part=$((part + 1)) ;; blocked) blk=$((blk + 1)) ;; esac
-    printf '%s %s · %s file(s)' "$id" "$st" "${n:-0}"
-    [ -f "$fx" ] && printf ' · fix: %s' "$(vfield "$fx" status)"
-    printf '\n'
+    head="$(printf '%s %s · %s file(s)' "$id" "$st" "${n:-0}")"
+    [ -f "$fx" ] && head="$head · fix: $(vfield "$fx" status)"
+    body=""
     for k in stubs_left contract_requests stubs commands differs; do
-      v="$(vlist "$f" "$k")"; [ -n "$v" ] && [ "$v" != - ] && printf '  %s: %s\n' "$k" "$v"
-      v="$(vlist "$fx" "$k")"; [ -n "$v" ] && [ "$v" != - ] && printf '  fix %s: %s\n' "$k" "$v"
+      v="$(vlist "$f" "$k")"; [ -n "$v" ] && [ "$v" != - ] && body="$body  $k: $v"$'\n'
+      v="$(vlist "$fx" "$k")"; [ -n "$v" ] && [ "$v" != - ] && body="$body  fix $k: $v"$'\n'
     done
-    v="$(vlist "$fx" remaining)"; [ -n "$v" ] && printf '  fix remaining: %s\n' "$v"
+    v="$(vlist "$fx" remaining)"; [ -n "$v" ] && body="$body  fix remaining: $v"$'\n'
     for v in "$(vfield "$f" note)" "$(vfield "$fx" note)"; do
-      [ -n "$v" ] && [ "$v" != - ] && printf '  note: %s\n' "$v"
+      [ -n "$v" ] && [ "$v" != - ] && body="$body  note: $v"$'\n'
     done
     v="$( { vlist "$f" deps_needed; echo; vlist "$fx" deps_needed; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$')"
     [ -n "$v" ] && deps="$deps"$'\n'"$v"
+    # a unit that is plainly done, with nothing to act on, is only counted
+    if [ "$st" = done ] && [ -z "$body" ] && { [ ! -f "$fx" ] || [ "$(vfield "$fx" status)" = fixed ]; }; then continue; fi
+    printf '%s\n' "$head"; [ -n "$body" ] && printf '%s' "$body"
   done
   deps="$(printf '%s\n' "$deps" | grep -v '^$' | awk '!s[$0]++' | tr '\n' ' ' | sed 's/ $//')"
   [ -n "$deps" ] && echo "DEPS: $deps"
   echo "verdicts: done $done · partial $part · blocked $blk · missing $miss"
 }
 
+# the foundation units still to build: T-01, and every unit with group: foundation (a split
+# foundation is T-01 then T-02); one that is already done is not listed
+cmd_foundation() {
+  local p; p="$(plan_file)"; [ -f "$p" ] || die "no $p — the blueprint writes it first"
+  tr -d '\r' < "$p" | awk '/^T-[0-9]+ · status: / { g = $0; if (sub(/.* · group: /, "", g)) sub(/ .*/, "", g); else g = ""
+    st = $0; if (sub(/.* · status: /, "", st)) sub(/ .*/, "", st)
+    if (($1 == "T-01" || g == "foundation") && st != "done") ids = ids (ids ? " " : "") $1 }
+    END { print (ids ? ids : "none") }'
+}
+
+# Units of the run that are not done, and the todo units that can never be scheduled behind them.
+# --reset: a doing unit with no done verdict was interrupted — back to todo, so it is built again.
+cmd_left() {
+  local reset=0
+  case "${1:-}" in --reset) reset=1 ;; "") ;; *) die "left takes --reset" ;; esac
+  local p; p="$(plan_file)"; [ -f "$p" ] || die "no $p"
+  local only=""; [ -f "$RUN_DIR/units" ] && only="$(tr '\n' ' ' < "$RUN_DIR/units")"
+  local rows; rows="$(tr -d '\r' < "$p" | awk -v only=" $only " '
+    /^T-[0-9]+ · status: / { id = $1; if (only != "  " && index(only, " " id " ") == 0) next
+      st = $0; if (sub(/.* · status: /, "", st)) sub(/ .*/, "", st); else st = ""
+      nd = $0; if (sub(/.* · needs: /, "", nd)) sub(/ · .*/, "", nd); else nd = ""
+      gsub(/^ +| +$/, "", nd); if (nd == "—") nd = ""
+      print id "\t" st "\t" nd }')"
+  local id st nd reset_ids="" kept="" n=0 never=0 line out="" d dst
+  while IFS="$(printf '\t')" read -r id st nd; do
+    [ -n "$id" ] || continue
+    [ "$st" = done ] && continue
+    if [ "$st" = doing ]; then
+      if [ "$(vfield "$RUN_DIR/verdicts/$id.md" status)" = done ]; then kept="$kept $id"
+      elif [ $reset = 1 ]; then reset_ids="$reset_ids $id"; fi
+    fi
+  done <<EOF
+$rows
+EOF
+  if [ $reset = 1 ]; then
+    # shellcheck disable=SC2086
+    [ -n "$reset_ids" ] && plan set todo $reset_ids >/dev/null && echo "RESET$reset_ids"
+    [ -n "$kept" ] && echo "KEPT$kept — done verdict, not yet settled: verify, then settle them"
+    [ -z "$reset_ids$kept" ] && echo "nothing doing"
+    return 0
+  fi
+  while IFS="$(printf '\t')" read -r id st nd; do
+    [ -n "$id" ] || continue
+    [ "$st" = done ] && continue
+    n=$((n + 1))
+    line=""
+    for d in $(printf '%s' "$nd" | tr ',' ' '); do
+      dst="$(printf '%s\n' "$rows" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
+      [ -n "$dst" ] && [ "$dst" != done ] && line="$line${line:+, }$d ($dst)"
+    done
+    if [ "$st" = todo ] && [ -n "$line" ]; then out="$out""NEVER BUILT $id — waits on $line"$'\n'; never=$((never + 1))
+    else out="$out""LEFT $id ($st)${line:+ — waits on $line}"$'\n'; fi
+  done <<EOF
+$rows
+EOF
+  [ -n "$out" ] && printf '%s' "$out"
+  echo "left: $((n - never)) not done · $never never built"
+}
+
 cmd_settle() {
   [ $# -gt 0 ] || die "settle needs at least one T-NN"
   local mode note; mode="$(run_mode)"
-  local id f fx st files errs left cur sec e2e
+  local id f fx st files errs left cur sec e2e p uf hits out res
   for id in "$@"; do
     sec="$(plan show "$id" 2>/dev/null)"
     cur="$(printf '%s\n' "$sec" | sed -n 's/.* · status: \([a-z]*\) .*/\1/p' | head -n 1)"
@@ -553,30 +793,61 @@ cmd_settle() {
     if [ -z "$left" ] && [ $e2e = 1 ] && { ! grep -q 'test-e2e' "$LOG_DIR/steps.last" 2>/dev/null || [ "$(cat "$LOG_DIR/verify.last" 2>/dev/null)" != PASS ]; }; then
       left="its journeys have not passed a test-e2e run yet"
     fi
+    # the foundation's throwaway stub (`built by T-NN`) must be gone from every file the unit owns
+    uf="$(unit_files "$sec")"
+    if [ -z "$left" ] && [ -n "$uf" ]; then
+      hits=""
+      while IFS= read -r p; do
+        if [ -f "$p" ] && grep -qIE 'built by T-[0-9]+' -- "$p" 2>/dev/null; then hits="$hits${hits:+, }$p"; fi
+      done <<EOF
+$uf
+EOF
+      [ -n "$hits" ] && left="still the foundation's stub (built by T-NN): $hits"
+    fi
     if [ -n "$left" ]; then
       plan note "$id" "one-shot: left doing — $left" >/dev/null 2>&1
       echo "LEFT $id — $left"; continue
     fi
-    files="$( { vlist "$f" files_written; echo; vlist "$fx" files_written; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' | awk '!s[$0]++')"
+    # files written: only what exists on disk and is the unit's own — a verdict can claim anything
+    files=(); out=""
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      p="${p#./}"; p="${p#"$PWD"/}"
+      if [ -e "$p" ] && printf '%s\n' "$uf" | grep -qxF -- "$p"; then
+        printf '%s\n' ${files[@]+"${files[@]}"} | grep -qxF -- "$p" || files+=("$p")
+      else out="$out${out:+, }$p"; fi
+    done <<EOF
+$( { vlist "$f" files_written; echo; vlist "$fx" files_written; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//' | grep -v '^$')
+EOF
     if [ "$mode" = issues ]; then
       note="one-shot issue run: verified by typecheck, build, lint and the project's tests"
     elif [ $e2e = 1 ]; then
       note="one-shot: e2e journeys pass (test-e2e)"
-    elif printf '%s\n' "$sec" | sed -n 's/.* · files: //p' | tr ',' '\n' | grep -qE '\.(test|spec)\.[A-Za-z]+[[:space:]]*$|_test\.[A-Za-z]+[[:space:]]*$|(^|/)test_[^/]*\.py[[:space:]]*$'; then
+    elif has_test_file "$uf"; then
       note="one-shot: verified by typecheck, build, lint, its essential unit tests and boot"
     else
       note="one-shot: no unit test (no logic worth pinning); verified by typecheck, build, lint and boot"
     fi
-    # shellcheck disable=SC2086
-    if plan done "$id" $files >/dev/null 2>&1 && plan note "$id" "$note" >/dev/null 2>&1; then
+    if res="$(plan done "$id" ${files[@]+"${files[@]}"} 2>&1)" && plan note "$id" "$note" >/dev/null 2>&1; then
       echo "DONE $id"
+      [ -n "$out" ] && echo "  not recorded (missing on disk or not this unit's files): $out"
     else
-      echo "LEFT $id — the plan refused done: $(plan done "$id" $files 2>&1 | tail -n 1)"
+      echo "LEFT $id — the plan refused done: $(printf '%s\n' "$res" | tail -n 1)"
     fi
   done
 }
 
 cmd_handover() {
+  if [ "${1:-}" = --done ]; then
+    # after the hand-over commit: the marker has done its job
+    if [ ! -d "$RUN_DIR" ]; then echo "nothing to finish — no $RUN_DIR/"; return 0; fi
+    [ -f "$RUN_DIR/handed-over" ] || die "$RUN_DIR/ is a live run, not a finished hand-over — nothing removed"
+    local ex; ex="$(git rev-parse --git-path info/exclude 2>/dev/null)"
+    if [ -f "$ex" ]; then { grep -vxF "/$RUN_DIR/" "$ex" || true; } > "$ex.tmp"; mv "$ex.tmp" "$ex"; fi
+    rm -rf "$RUN_DIR"
+    echo "hand-over finished — .ck-oneshot/ removed"; return 0
+  fi
+  [ -z "${1:-}" ] || die "handover takes no argument, or --done"
   [ "$(run_mode)" = shot ] || die "handover ends a shot run; an issue run ends with ck-shot finish"
   [ -f "$RUN_DIR/PLAN.md" ] || die "no $RUN_DIR/PLAN.md — nothing to hand over"
   [ -f "$RUN_DIR/ARCHITECTURE.md" ] || die "no $RUN_DIR/ARCHITECTURE.md — write it before the hand-over"
@@ -589,7 +860,12 @@ cmd_handover() {
   if [ -d "$RUN_DIR/areas" ]; then mkdir -p _ck-code-lite/docs/areas; cp "$RUN_DIR"/areas/*.md _ck-code-lite/docs/areas/ 2>/dev/null; fi
   mv "$RUN_DIR/PLAN.md" _ck-code-lite/tasks/PLAN.md
   mv "$RUN_DIR/ARCHITECTURE.md" _ck-code-lite/docs/ARCHITECTURE.md
+  # the hand-over commit is still the run's: .ck-oneshot/handed-over keeps the mod's "a run is live"
+  # test true (no AI attribution) until `handover --done`, and stays out of that commit's `git add -A`
   rm -rf "$RUN_DIR"
+  mkdir -p "$RUN_DIR" && echo "handed over to _ck-code-lite/ — commit, then ck-shot handover --done" > "$RUN_DIR/handed-over"
+  local ex2; ex2="$(git rev-parse --git-path info/exclude 2>/dev/null)"
+  if [ -n "$ex2" ]; then mkdir -p "$(dirname "$ex2")"; grep -qxF "/$RUN_DIR/" "$ex2" 2>/dev/null || echo "/$RUN_DIR/" >> "$ex2"; fi
   CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md CK_LITE_ARCH=_ck-code-lite/docs/ARCHITECTURE.md "$HERE/ck-shot-plan" check || return 1
   CK_LITE_PLAN=_ck-code-lite/tasks/PLAN.md CK_LITE_ARCH=_ck-code-lite/docs/ARCHITECTURE.md "$HERE/ck-shot-plan" stats | tail -n 3
   echo "handed over — _ck-code-lite/tasks/PLAN.md, _ck-code-lite/docs/ARCHITECTURE.md"
@@ -623,6 +899,17 @@ cmd_init() {
   echo "$kind — plan: $plan · commands: $arch"
 }
 
+# the issue number in "12", "#12" or a …/issues/12 URL; nothing for anything else
+issue_num() {
+  local n
+  case "$1" in
+    */issues/[0-9]*) n="${1##*/issues/}"; n="${n%%[!0-9]*}" ;;
+    \#[0-9]*|[0-9]*) n="${1#\#}"; case "$n" in *[!0-9]*) n="" ;; esac ;;
+    *) n="" ;;
+  esac
+  printf '%s' "$n"
+}
+
 cmd_issues() {
   [ "$(run_mode)" = issues ] || die "no issue run here — ck-shot init issues first"
   case "${1:-}" in
@@ -638,18 +925,34 @@ cmd_issues() {
         --label) [ -n "${2:-}" ] || die "--label needs a name"; label="$2"; shift ;;
         --limit) case "${2:-}" in ''|*[!0-9]*) die "--limit needs a number" ;; esac; limit="$2"; shift ;;
         *) ids="$ids $1" ;; esac; shift; done
+      [ "$limit" -le 30 ] || limit=30
       if [ $open = 1 ] || [ -n "$label" ]; then
         local q=(issue list --state open --limit "$limit" --json number -q '.[].number')
         [ -n "$label" ] && q+=(--label "$label")
         ids="$ids $(gh "${q[@]}" 2>/dev/null | tr '\n' ' ')" || die "gh issue list failed"
       fi
       [ -n "$(printf '%s' "$ids" | tr -d ' ')" ] || die "issues fetch needs issue numbers, URLs, --open or --label"
-      local n=0 id num out
+      local n=0 id num out here url_repo total
+      # an issue URL names a repository: only this one's issues are fetched
+      here="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)"
+      # at most 30 issues a run, the newest (highest numbers) first
+      total="$(printf '%s\n' $ids | grep -c .)"
+      if [ "$total" -gt 30 ]; then
+        echo "NOTE $total issues named — only the 30 newest are fetched"
+        ids="$(for id in $ids; do printf '%s %s\n' "$(issue_num "$id")" "$id"; done \
+          | awk '$1 != ""' | sort -rn | head -n 30 | awk '{ print $2 }' | tr '\n' ' ')"
+      fi
       for id in $ids; do
-        num="$(printf '%s' "$id" | sed -n 's#.*/issues/\([0-9][0-9]*\).*#\1#p; s#^\#\{0,1\}\([0-9][0-9]*\)$#\1#p' | head -n 1)"
+        num="$(issue_num "$id")"
         [ -n "$num" ] || { echo "SKIP $id — not an issue number or URL"; continue; }
+        url_repo="$(printf '%s' "$id" | sed -n 's#^https\{0,1\}://[^/]*/\([^/][^/]*/[^/][^/]*\)/issues/[0-9][0-9]*.*#\1#p')"
+        if [ -n "$url_repo" ]; then
+          [ -n "$here" ] || { echo "SKIP $id — cannot tell which repository this is (gh repo view failed)"; continue; }
+          [ "$(printf '%s' "$url_repo" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$here" | tr 'A-Z' 'a-z')" ] \
+            || { echo "SKIP $id — an issue of $url_repo, this repository is $here"; continue; }
+        fi
         out="$RUN_DIR/issues/$num.md"
-        if ! gh issue view "$id" --json number,title,state,labels,url,body,comments \
+        if ! gh issue view "$num" --json number,title,state,labels,url,body,comments \
              -t '# #{{.number}} [{{.state}}] {{.title}}
 url: {{.url}}
 labels: {{range .labels}}{{.name}} {{end}}
@@ -674,10 +977,89 @@ cmd_finish() {
   if [ "$(cat "$RUN_DIR/kind" 2>/dev/null)" = LITE ]; then
     plan check >/dev/null || { plan check; die "_ck-code-lite/tasks/PLAN.md has defects — fix them before finishing"; }
   fi
+  # a branch this run created and never committed on is only clutter: back to where it started
+  if [ -f "$RUN_DIR/branch" ]; then
+    local made from base
+    made="$(sed -n 's/^created: //p' "$RUN_DIR/branch" | head -n 1)"; from="$(sed -n 's/^from: //p' "$RUN_DIR/branch" | head -n 1)"
+    base="$(sed -n 's/^base: //p' "$RUN_DIR/branch" | head -n 1)"
+    if [ -n "$made" ] && [ -n "$from" ] && [ "$(git branch --show-current 2>/dev/null)" = "$made" ] \
+       && [ "$(git rev-parse HEAD 2>/dev/null)" = "$base" ] && [ -z "$(git status --porcelain 2>/dev/null)" ]; then
+      git switch -q "$from" 2>/dev/null && git branch -q -d "$made" 2>/dev/null && echo "branch $made had no commits — removed, back on $from"
+    fi
+  fi
   local ex; ex="$(git rev-parse --git-path info/exclude 2>/dev/null)"
-  if [ -f "$ex" ]; then grep -vxF "/$RUN_DIR/" "$ex" > "$ex.tmp" && mv "$ex.tmp" "$ex"; fi
+  if [ -f "$ex" ]; then { grep -vxF "/$RUN_DIR/" "$ex" || true; } > "$ex.tmp"; mv "$ex.tmp" "$ex"; fi
   rm -rf "$RUN_DIR"
   echo "issue run finished — .ck-oneshot/ removed"
+}
+
+# issue run: the branch the fixes go on. The default branch gets a new ck-oneshot/issues-<date>
+# (-2, -3 … when that name exists); any other branch is the user's choice, and is kept.
+cmd_branch() {
+  [ "$(run_mode)" = issues ] || die "branch belongs to an issue run — ck-shot init issues first"
+  [ -n "${TOP:-}" ] || die "not a git repository"
+  local cur dflt name n=1
+  cur="$(git branch --show-current 2>/dev/null)"
+  dflt="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+  if [ -n "$cur" ] && [ "$cur" != main ] && [ "$cur" != master ] && [ "$cur" != "$dflt" ]; then
+    echo "BRANCH stay $cur"; return 0
+  fi
+  name="ck-oneshot/issues-$(date +%Y%m%d)"
+  while git show-ref --verify --quiet "refs/heads/$name"; do n=$((n + 1)); name="ck-oneshot/issues-$(date +%Y%m%d)-$n"; done
+  git switch -q -c "$name" || die "could not create $name"
+  printf 'created: %s\nfrom: %s\nbase: %s\n' "$name" "$cur" "$(git rev-parse HEAD 2>/dev/null)" > "$RUN_DIR/branch"
+  echo "BRANCH created $name"
+}
+
+# ---- markers, pins ----------------------------------------------------------------------------
+# Markers are written through ck-shot so a skill's allowed-tools (Bash(ck-shot*)) covers them: the
+# redirect in `: > .ck-oneshot/x` is not matched by any allow rule.
+cmd_mark() {
+  local name="${1:-}"; [ -n "$name" ] || die "mark needs a name"; shift
+  case "$name" in
+    approved|engine|wave0|built|blueprinted|fetched|scouted|planned|baselined) ;;
+    *) die "mark: unknown marker '$name' (approved engine wave0 built blueprinted fetched scouted planned baselined)" ;;
+  esac
+  [ -d "$RUN_DIR" ] || die "no $RUN_DIR/ — a marker belongs to a run"
+  local v="$*"
+  if [ "$name" = approved ] && [ "$(run_mode)" = shot ]; then
+    local bad; bad="$(commands_unapproved)"
+    [ -z "$bad" ] || { printf '%s\n' "$bad" | awk -F'\t' '{ printf "FLAG %s: %s\n", $1, $2 }'
+      die "approved: ## Commands holds a command that is not a base-table shape and was not accepted — show it at the gate, then ck-shot commands --approve"; }
+  fi
+  case "$name" in wave0|built) [ -n "$v" ] || v="$(git rev-parse HEAD 2>/dev/null)" ;; esac
+  printf '%s\n' "$v" > "$RUN_DIR/$name"
+  echo "marked $name${v:+: $v}"
+}
+
+# The latest stable version of each package, straight from its registry. Names come from documents
+# nobody vetted, so each is checked against a strict alphabet before a command sees it.
+cmd_pin() {
+  local peers=0
+  [ "${1:-}" = --peers ] && { peers=1; shift; }
+  [ $# -gt 0 ] || die "pin needs at least one package (npm: pip: cargo: go: gem: prefixes; bare = npm)"
+  local tmp i=0 spec eco pkg
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/ck-shot-pin.XXXXXX")" || die "no temp dir"
+  for spec in "$@"; do
+    i=$((i + 1))
+    case "$spec" in npm:*|pip:*|cargo:*|go:*|gem:*) eco="${spec%%:*}"; pkg="${spec#*:}" ;; *) eco=npm; pkg="$spec" ;; esac
+    case "$pkg" in ''|-*|*[!A-Za-z0-9@/._+-]*) echo "$spec — REFUSED (not a package name)" > "$tmp/$i"; continue ;; esac
+    (
+      v=""
+      case "$eco" in
+        npm) if [ $peers = 1 ]; then v="$(npm view "$pkg" peerDependencies --json --fetch-timeout=15000 --fetch-retries=0 2>/dev/null | tr -d '\n ')"
+             else v="$(npm view "$pkg" version --fetch-timeout=15000 --fetch-retries=0 2>/dev/null)"; fi ;;
+        pip) v="$(pip index versions "$pkg" 2>/dev/null | sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p')" ;;
+        cargo) v="$(cargo search "$pkg" --limit 1 2>/dev/null | sed -n '1s/^[^"]*"\([^"]*\)".*/\1/p')" ;;
+        go) v="$(go list -m "$pkg@latest" 2>/dev/null | awk '{ print $2 }')" ;;
+        gem) v="$(gem search "^$pkg\$" --remote 2>/dev/null | sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p')" ;;
+      esac
+      echo "$eco:$pkg ${v:-UNREACHABLE}" > "$tmp/$i"
+    ) &
+  done
+  wait
+  for ((i = 1; i <= $#; i++)); do cat "$tmp/$i"; done
+  rm -rf "$tmp"
 }
 
 case "${1:-}" in
@@ -696,6 +1078,12 @@ case "${1:-}" in
   brief)      shift; cmd_brief "$@" ;;
   verdicts)   shift; cmd_verdicts "$@" ;;
   settle)     shift; cmd_settle "$@" ;;
-  -h|--help|"") sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; [ -n "${1:-}" ] ;;
+  mark)       shift; cmd_mark "$@" ;;
+  commands)   shift; cmd_commands "$@" ;;
+  pin)        shift; cmd_pin "$@" ;;
+  foundation) shift; cmd_foundation "$@" ;;
+  left)       shift; cmd_left "$@" ;;
+  branch)     shift; cmd_branch "$@" ;;
+  -h|--help|"") sed -n '2,66p' "$0" | sed 's/^# \{0,1\}//'; [ -n "${1:-}" ] ;;
   *) die "unknown command: $1 (ck-shot --help)" ;;
 esac

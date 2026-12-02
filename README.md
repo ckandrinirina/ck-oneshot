@@ -34,7 +34,6 @@ verifies them against the project's own tests (see [Issue runs](#issue-runs)).
 /ck-oneshot:shot "a team todo app with boards, cards and email invites"
 /ck-oneshot:shot --yes                   # no question: take every recommendation (headless runs)
 /ck-oneshot:shot --workflow              # waves as a resumable dynamic workflow (≥ 20 units)
-/ck-oneshot:shot --team                  # agent teams settle an open cross-layer contract first
 /ck-oneshot:shot docs/prd.md https://claude.ai/design/p/<id>   # build the UI from a Claude Design project
 ```
 
@@ -128,9 +127,8 @@ Effort never goes above `high`, and Fable is never dispatched without your yes (
 
 **Engines.** The default is one message of subagents per wave. `--workflow` runs each wave as
 the plugin's `shot-wave` dynamic workflow — schema-checked verdicts, scripted retry one tier
-up, resumable — and is offered at 20 units or more. `--team` uses agent teams, only to settle a
-contract the documents leave open between two layers, before wave 0; it needs
-`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, which the plugin never sets for you.
+up, resumable — and is offered at 20 units or more (below that `--workflow` is ignored with one hint
+line).
 
 ## After the run
 
@@ -157,7 +155,10 @@ works from the first change.
 | `ck-shot owners` / `owner <path>` | one owner per file; which unit owns a path |
 | `ck-shot verify [--install] [--steps …]` | install, typecheck, build, lint, test, test-e2e from `## Commands`; each error mapped to its unit; an e2e run the sandbox or a busy port stops is `BLOCKED`/`BUSY`, never a fixer's job |
 | `ck-shot smoke` | starts the app once and probes it (HTTP or exit code), then stops it; `BLOCKED` when the sandbox refuses a local port (`sandbox.network.allowLocalBinding`), `BUSY` when another program already answers on it |
-| `ck-shot handover` | moves the plan and architecture into ck-code-lite's layout |
+| `ck-shot handover [--done]` | moves the plan and architecture into ck-code-lite's layout and leaves a `handed-over` marker so the hand-over commit carries no AI attribution; `--done` removes it after that commit |
+| `ck-shot commands [--check\|--approve]` | the `## Commands` lines, with every one that is not a base-table shape flagged: the gate shows it, `--yes` never accepts it, and nothing runs it until the user has |
+| `ck-shot pin <pkg>…` | latest stable versions from the registries, in parallel, package names checked |
+| `ck-shot mark <name>` · `foundation` · `left [--reset]` · `branch` | run markers, the foundation units still to build, units not done (and what can never be scheduled behind them), the issue run's branch |
 | `ck-shot init issues` · `issues fetch\|list` · `finish` | start an issue run, save issues as data, end it |
 | `ck-shot verify --baseline` | record what fails before an issue run; later runs mark it `KNOWN` |
 
@@ -168,9 +169,8 @@ works from the first change.
 ## Compatibility
 
 Needs Claude Code 2.1.287 or later (mods); tested with Claude Code 2.1.330. `--workflow` needs
-the `Workflow` tool (dynamic workflows on); `--team` needs agent teams, which are experimental
-and interactive-only. Both are opt-in and their live runs are not yet covered by the release
-checks — the default engine is.
+the `Workflow` tool (dynamic workflows on). It is opt-in and its live runs are not yet covered by
+the release checks — the default engine is.
 
 ## License
 

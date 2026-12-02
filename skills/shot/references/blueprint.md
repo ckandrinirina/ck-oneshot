@@ -20,9 +20,15 @@ orchestrator's context never holds the documents.
 4. `ck-shot owners` until `OK`. `ck-shot plan check` must print `OK`.
 5. Write `.ck-oneshot/models` (one tier per unit, with the reason) and `.ck-oneshot/contracts`.
    With a design, write `.ck-oneshot/design-map` and the `## Design` line
-   ([design.md § Blueprint](design.md#blueprint-and-the-design-map)).
+   ([design-blueprint.md](design-blueprint.md#blueprint-and-the-design-map)).
 6. `ck-shot plan waves --all` — the wave picture for the gate (8 wide; `--width 16` before
    `waves` with the workflow engine).
+7. `ck-shot commands` — its `COMMANDS:` and `FLAG` lines go into the gate block: a command that
+   is not a base-table shape ([stack-commands.md](../../../references/stack-commands.md)) is shown
+   to the user, never taken silently.
+8. `ck-shot mark blueprinted` — **last**: `ck-shot status` calls the blueprint finished only
+   from this marker. A blueprint that stopped before it is redone from scratch on resume (delete
+   the partial `PLAN.md`, `ARCHITECTURE.md`, `models`, `contracts`, `design-map`, `areas/`).
 
 ## What it decides
 
@@ -54,7 +60,9 @@ orchestrator's context never holds the documents.
   the test runner and one smoke test, the e2e runner's config when there is an e2e unit,
   `.gitignore` (with `.ck-oneshot/`), `.env.example`.
   It owns every shared file. Size M; split into T-01 and T-02 when the contracts are large, the
-  second `needs: T-01`.
+  second `needs: T-01`. Both carry `group: foundation` (`ck-shot foundation` lists them) and are
+  built one after the other: T-01 the scaffold (manifest, configs, runner, scripts,
+  `.gitignore`, `.env.example`), T-02 the contract modules and the app entry with its stubs.
 - A unit is a vertical slice where it can be (the route, its service and its page) and a layer
   where the slice would be too big. 2–8 files; past 8, split.
 - **Every file in exactly one unit.** No directories in `files:`. Run `ck-shot owners` until it
@@ -94,15 +102,18 @@ All under `.ck-oneshot/` (gitignored by wave 0, removed by the hand-over):
 | `areas/<area>.md` | Phase 3 | area docs, one per large layer |
 | `PLAN.md` | Phase 3 | the units, through `ck-shot plan` |
 | `models` | Phase 3 | the model tier per unit |
-| `design-map` | Phase 3 | with a design: the cards each UI unit ports ([design.md](design.md)) |
+| `design-map` | Phase 3 | with a design: the cards each UI unit ports ([design-blueprint.md](design-blueprint.md)) |
 | `digests/<prefix>.md` | Phase 2 | one doc-reader digest per large document |
 | `research.md` | Phase 2 | the researcher's pinned versions and idioms |
 | `contracts` | Phase 3 | the files T-01 writes that other units import, one per line |
 | `contract-changes` | Phase 6 | `<path>: <change> (<T-NN>)` for each contract request applied |
 | `briefs/T-NN.md` | Phases 5–7 | each unit's brief (`ck-shot brief`) — what its prompt points at |
 | `verdicts/T-NN[.fix].md` | Phases 5–7 | each builder's and fixer's verdict (`ck-shot verdicts`) |
-| `approved` | Phase 4 | the gate's answer and the engine |
-| `engine` | Phase 4 | `agents`, `workflow` or `team` |
-| `wave0` | Phase 5 | the foundation commit |
+| `blueprinted` | Phase 3 | the blueprinter's last write (`ck-shot mark`) |
+| `approved` | Phase 4 | the gate's answer |
+| `commands-ok` | Phase 4 | the flagged `## Commands` lines the user accepted (`ck-shot commands --approve`) |
+| `engine` | Phase 4 | `agents` or `workflow` |
+| `wave0` | Phase 5 | the last foundation commit |
 | `built` | Phase 6 | the last wave's commit |
+| `handed-over` | Phase 8 | the hand-over's marker, removed by `ck-shot handover --done` |
 | `logs/` | Phases 5–7 | `ck-shot verify` and `smoke` logs; `logs/errors`, the last verify's error lines |

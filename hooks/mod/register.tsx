@@ -31,7 +31,8 @@ let compactOn = true;
 let builders = 0;
 
 // A one-shot run is live in this project: `.ck-oneshot/` beside the nearest `.git` above the
-// session's directory (or in the directory itself).
+// session's directory (or in the directory itself). After the hand-over it holds only
+// `handed-over` until `ck-shot handover --done`, so the hand-over commit is still a run's.
 async function runIsLive($: EngineInterface): Promise<boolean> {
   for (let dir = await $.session.cwd(); ; ) {
     if (await $.fs.exists(`${dir}/${RUN_DIR}`)) return true;

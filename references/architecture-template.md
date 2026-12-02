@@ -36,7 +36,7 @@ The versions below show the format only — never copy them; every one is looked
 - test-one: pnpm run test -- {files}
 - test-e2e: pnpm exec playwright install chromium && pnpm run test:e2e
 - start: pnpm run start
-- smoke: http://127.0.0.1:3000/health
+- smoke: http://127.0.0.1:41731/health
 
 ## Folder structure
 
