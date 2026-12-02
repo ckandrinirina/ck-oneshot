@@ -5,8 +5,9 @@ architecture note, an API description, a design doc, or a short idea. ck-oneshot
 docs with parallel subagents, fixes every shared contract in one blueprint, asks you **once**,
 builds in wide waves of subagents with a model chosen per unit, then checks that the project
 installs, typechecks, builds, lints, passes its essential tests and boots. It hands over in
-[ck-code-lite](https://github.com/ckandrinirina/ck-code-lite)'s layout, so the next change is
-`/ck-code-lite:start` and the full workflow is one `/ck-code:migrate` away.
+[ck-code-lite](https://github.com/ckandrinirina/ck-code-lite)'s layout (everything under
+`_ck-code-lite/`), so the next change is `/ck-code-lite:start` and the full workflow is one
+`/ck-code:migrate` away.
 
 Fast first, with a safety net: no test-first loop, no per-unit QA, no worktrees, no
 integration suites. The blueprint decides the **essential tests** once: a unit-test file only
@@ -47,7 +48,7 @@ the session on its own.
 
 Already designed the app in [claude.ai/design](https://claude.ai/design)? Give the shot its
 link — the `claude.ai/design/p/<id>` URL, or the `claude.ai/artifact/<id>` URL a project has once
-moved to claude.ai: in the arguments, or as a line in any source document (`Design: <url>`). The shot caches the project into `docs/design-system/`
+moved to claude.ai: in the arguments, or as a line in any source document (`Design: <url>`). The shot caches the project into `_ck-code-lite/docs/design-system/`
 (ck-code-lite's format, read-only, nothing changed in your design) before the blueprint, then:
 
 - the blueprint maps every UI unit to the screen and component cards it ports, and shows the
@@ -74,14 +75,14 @@ by `/ck-code-lite:design` is used as it is. Pixel-level render-and-diff checks r
 
 | Phase | What happens |
 |---|---|
-| Start | refuses a ck-code project, a dirty tree or a live run; a ck-code-lite project keeps its `tasks/PLAN.md`, any other repo gets a run plan; a new `ck-oneshot/issues-<date>` branch when you are on the default branch |
+| Start | refuses a ck-code project, a dirty tree or a live run; a ck-code-lite project keeps its `_ck-code-lite/tasks/PLAN.md`, any other repo gets a run plan; a new `ck-oneshot/issues-<date>` branch when you are on the default branch |
 | Triage | one Haiku `issue-scout` per issue, all at once: kind, verdict (`ready`, `needs-info`, `too-big`, `duplicate`, `not-code`, `sensitive`), the files the fix touches, acceptance criteria, a regression unit test when the cause is logic, a model tier |
 | Plan + gate | one unit per ready issue; two issues on the same file land in different waves; the **one** question shows the table and lets you pick which `sensitive` issues to build |
 | Baseline | install, typecheck, build, lint and the project's tests **before** any change — what already fails is printed as `KNOWN` later, never blamed on the fixes |
 | Waves | the same no-Bash builders, verify after each wave (with tests), fixers for new errors only, one commit per wave naming the issues |
 | Finish | final verify and smoke, the project's own e2e once when it has a `test-e2e` line (reported, never auto-fixed), the run directory removed, a report with the PR body lines (`Fixes #12`) |
 
-With a Claude Design cached in `docs/design-system/`, every UI fix follows its cards: the scouts
+With a Claude Design cached in `_ck-code-lite/docs/design-system/`, every UI fix follows its cards: the scouts
 find the cards a fix touches, builders port them, and a card review runs at the end. An issue
 that asks for something the design contradicts is built only when you tick it at the gate.
 An issue run never links a design, and never one from an issue's text.
@@ -103,7 +104,7 @@ the merged PR closes them.
 | 5 Wave 0 | one agent scaffolds, installs every pinned dependency once, writes every contract and the app entry, the test runner and the e2e config (the browser is not downloaded yet) | one subagent |
 | 6 Waves | up to 8 (16 with `--workflow`) `unit-builder`s at once, in the same checkout, no Bash, each writing its own essential tests; one verify per wave (unit tests included, in seconds), errors routed to the owning unit's `fixer` | Haiku / Sonnet / Opus per unit |
 | 7 Verify | clean install, typecheck, build, lint (errors only), unit tests, boot smoke, the e2e journeys once, a `spec-checker` tracing every requirement to `file:line`, fix rounds | subagents + `ck-shot` |
-| 8 Hand-over | `tasks/PLAN.md` and `docs/ARCHITECTURE.md` in ck-code-lite's format, one commit per wave, never pushed | orchestrator |
+| 8 Hand-over | `_ck-code-lite/tasks/PLAN.md` and `_ck-code-lite/docs/ARCHITECTURE.md` in ck-code-lite's format, one commit per wave, never pushed | orchestrator |
 
 **Why it gets few errors.** Builders never negotiate: every name two units share is decided in
 the blueprint and written as code before any builder starts. Each file has exactly one owner
@@ -136,6 +137,10 @@ contract the documents leave open between two layers, before wave 0; it needs
 - `/ck-code-lite:start <change>` — plan an adjustment; the project is already a lite project.
 - `/ck-code-lite:build T-NN` — finish a unit left `doing`, test first.
 - `/ck-code:migrate` — move to the full ck-code workflow; the units' groups become epics.
+
+A run that stopped before its hand-over can still be taken over: `/ck-code-lite:start` (or
+`/ck-code:migrate`) finds `.ck-oneshot/PLAN.md`, asks once, and moves it in — the run itself then
+ends for good. Resume it with `/ck-oneshot:shot` instead to finish it first.
 
 Every built unit is `done` with a note saying how it was verified: typecheck, build, lint and
 boot, plus its essential unit tests where it has logic, or the e2e journeys for the e2e unit.
