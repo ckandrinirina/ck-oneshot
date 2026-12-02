@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-02
+
+### Changed
+- **shot**: the hand-over writes ck-code-lite 1.28.0's layout, everything under `_ck-code-lite/` (`_ck-code-lite/tasks/PLAN.md`, `_ck-code-lite/docs/ARCHITECTURE.md`, `_ck-code-lite/docs/areas/`, the design cache in `_ck-code-lite/docs/design-system/`). It refuses an older lite plan at `tasks/PLAN.md` and an older ck-code stamp.
+- **ck-shot-plan**: copied from ck-code-lite 1.28.0 (byte-identical). Its new `migrate` command is how a stopped run is taken over: `/ck-code-lite:start` or `/ck-code:migrate` move `.ck-oneshot/PLAN.md` and its docs into `_ck-code-lite/`.
+- **issues**: `ck-shot init issues` reports `OLDLITE` for a lite project still on the old layout; the skill asks once and moves it before the run.
+
 ## [1.6.0] — 2026-12-01
 
 ### Added
