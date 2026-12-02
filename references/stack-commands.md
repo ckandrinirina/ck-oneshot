@@ -40,8 +40,9 @@ base table below — the runner's `install`, `run <script>`, `exec playwright in
 anything else (a pipe, `;`, a redirect, `$(…)`, a tool outside the table, a `smoke:` off
 `127.0.0.1`). A flagged line goes in the blueprinter's `COMMANDS:` block and is shown at the gate;
 **`--yes` never accepts one** (the run stops at the gate). `ck-shot commands --approve` records
-the flagged lines the user accepted; after the gate `verify` and `smoke` refuse any flagged line
-not recorded, so a command changed later still stops.
+the flagged lines the user accepted. In a shot run `verify` and `smoke` refuse any flagged line
+not recorded, before the gate as after it, and run exactly the lines they checked, so a command
+changed later still stops.
 
 ## Base table
 

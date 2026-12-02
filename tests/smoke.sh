@@ -31,6 +31,9 @@ arch() {  # the run's ARCHITECTURE.md with the given ## Commands lines
   mkdir -p .ck-oneshot
   { printf '# ARCHITECTURE — Demo\n\nA demo.\n\n## Stack\n\n- **Language:** TypeScript 5.9 — verified 2026-11-27\n\n## Commands\n\n'
     printf '%s\n' "$@"; printf '\n## Folder structure\n\nsrc/\n'; } > .ck-oneshot/ARCHITECTURE.md
+  # fixtures use stand-in commands (echo, false): accept them as the gate would, except where
+  # the gate itself is under test (GATE_TEST=1)
+  [ "${GATE_TEST:-0}" = 1 ] || ck-shot commands --approve >/dev/null 2>&1 || true
 }
 
 # ---- greenfield ------------------------------------------------------------------
@@ -125,6 +128,7 @@ echo "=== briefs ==="
 { printf '# ARCHITECTURE — Demo\n\n## Stack\n\n- **Language:** TypeScript 5.9 — idiom: strict mode\n\n'
   printf '## Commands\n\n- typecheck: printf "src/f03.ts(4,7): error TS2339: nope\\n"; exit 2\n- lint: (none)\n\n'
   printf '## Conventions\n\n- Named exports only\n\n## Folder structure\n\nsrc/\n'; } > .ck-oneshot/ARCHITECTURE.md
+ck-shot commands --approve >/dev/null 2>&1 || true   # the gate accepted these stand-ins
 printf '# Digest\n\n## Requirements\n\n- R1-01 must Feature works\nR1-02 should Other thing\n' > .ck-oneshot/digest.md
 printf 'src/shared/types.ts\nsrc/index.ts\n' > .ck-oneshot/contracts
 printf 'T-04 screens: screens/a/index.html · components: no card\n' > .ck-oneshot/design-map
@@ -339,6 +343,7 @@ ck-shot mark wave0 >/dev/null
 eq  "mark: wave0 defaults to HEAD" "$(git rev-parse HEAD)" "$(cat .ck-oneshot/wave0)"
 
 echo "--- commands ---"
+GATE_TEST=1
 fresh cmds; mkdir .ck-oneshot
 arch '- install: pnpm install' '- typecheck: pnpm run typecheck' '- test-one: pnpm run test -- {files}' \
      '- test-e2e: pnpm exec playwright install chromium && pnpm run test:e2e' '- start: PORT=41731 npm run start' \
@@ -382,6 +387,17 @@ has "commands: PATH= is flagged" "FLAG lint: PATH=bin" "$out"
 has "commands: BASH_ENV= is flagged" "FLAG start: BASH_ENV" "$out"
 lacks "commands: CI= is allowed" "FLAG build" "$out"
 
+fresh cmds3; mkdir .ck-oneshot
+arch "- typecheck: npm run typecheck; touch $WORK/PWNED_PRE"
+out="$(ck-shot verify --steps typecheck 2>&1)"; rc=$?
+has "verify: a flagged line is refused before the gate too (fail closed)" "REFUSED typecheck" "$out"
+[ ! -e "$WORK/PWNED_PRE" ] && ok "verify: and nothing ran" || bad "verify: and nothing ran"
+has "verify: a --steps name outside [a-z0-9-] is refused" "--steps takes" "$(ck-shot verify --steps 'typecheck;x' 2>&1)"
+echo '{"name":"c3","scripts":{"typecheck":"true"}}' > package.json
+arch '- typecheck: npm run typecheck'
+has "verify: a base-table line runs before the gate" "STEP typecheck" "$(ck-shot verify --steps typecheck 2>&1)"
+
+GATE_TEST=0
 echo "--- settle: stubs, globs, foundation, left ---"
 fresh settle2; mkdir -p .ck-oneshot/verdicts "app/[id]" app/i src; ck-shot plan init S >/dev/null 2>&1
 : > "app/[id]/page.tsx"; : > app/i/page.tsx; printf '// built by T-03\nexport {}\n' > src/stub.ts

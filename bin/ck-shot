@@ -225,11 +225,9 @@ cmd_status() {
   return 0
 }
 
-cmd_line() { # the ## Commands value of a key, empty when absent or (none)
-  local a; a="$(arch_file)"; [ -f "$a" ] || a="_ck-code-lite/docs/ARCHITECTURE.md"
-  [ -f "$a" ] || return 0
-  tr -d '\r' < "$a" | awk -v k="$1" '/^## Commands/ {f = 1; next} f && /^## / {exit}
-    f && index($0, "- " k ": ") == 1 { v = substr($0, length(k) + 5); if (v != "(none)") print v; exit }'
+cmd_line() { # the ## Commands value of a key from the snapshot guard_commands checked; empty when absent
+  [ -n "${CMD_SNAP+x}" ] || die "internal: cmd_line before guard_commands"
+  printf '%s\n' "$CMD_SNAP" | awk -F'\t' -v k="$1" '$1 == k { print $2; exit }'
 }
 
 # file:line references in a log → "path<TAB>first matching line", deduplicated by path.
@@ -327,9 +325,10 @@ flag_rows() { # stdin key<TAB>value → the rows that are not base-table shapes
       if (!cmd_ok(v)) print }'
 }
 
-# flagged rows the gate has not shown the user: `commands --approve` records the ones it showed
+# flagged rows the gate has not shown the user: `commands --approve` records the ones it showed.
+# Reads key<TAB>value rows on stdin, so it checks exactly the rows that will run.
 commands_unapproved() {
-  local flagged; flagged="$(commands_rows | flag_rows)"
+  local flagged; flagged="$(flag_rows)"
   [ -n "$flagged" ] || return 0
   [ -f "$RUN_DIR/commands-ok" ] || { printf '%s\n' "$flagged"; return 0; }
   # a line with a control character is never approvable
@@ -337,10 +336,13 @@ commands_unapproved() {
     printf '%s\n' "$flagged" | grep -vF '<CTRL>' | grep -vxFf "$RUN_DIR/commands-ok" || true; }
 }
 
-# Once the gate has passed, a shot run runs only base-table commands and the ones the user accepted.
+# A shot run runs only base-table commands and the ones the user accepted at the gate — before the
+# gate too (fail closed). ## Commands is read once into CMD_SNAP: what was checked is what runs.
+# An issue run's commands are the user's own project's, never a downloaded document's.
 guard_commands() {
-  [ "$(run_mode)" = shot ] && [ -f "$RUN_DIR/approved" ] || return 0
-  local bad; bad="$(commands_unapproved)"
+  CMD_SNAP="$(commands_rows)"
+  [ "$(run_mode)" = shot ] || return 0
+  local bad; bad="$(printf '%s\n' "$CMD_SNAP" | commands_unapproved)"
   [ -z "$bad" ] || { printf '%s\n' "$bad" | awk -F'\t' '{ printf "REFUSED %s: %s\n", $1, $2 }'
     die "## Commands holds a command that is not a base-table shape and was not accepted at the gate — run ck-shot commands; nothing was run"; }
 }
@@ -397,7 +399,9 @@ cmd_verify() {
   while [ $# -gt 0 ]; do case "$1" in
     --install) install=1 ;;
     --baseline) baseline=1 ;;
-    --steps) [ -n "${2:-}" ] || die "--steps needs a list"; steps="$2"; shift ;;
+    --steps) [ -n "${2:-}" ] || die "--steps needs a list"
+      case "$2" in *[!a-z0-9,-]*) die "--steps takes ## Commands keys ([a-z0-9-], comma-separated)" ;; esac
+      steps="$2"; shift ;;
     *) die "unknown verify flag: $1" ;; esac; shift; done
   guard_commands
   mkdir -p "$LOG_DIR"; : > "$LOG_DIR/errors"
@@ -1023,7 +1027,7 @@ cmd_mark() {
   [ -d "$RUN_DIR" ] || die "no $RUN_DIR/ — a marker belongs to a run"
   local v="$*"
   if [ "$name" = approved ] && [ "$(run_mode)" = shot ]; then
-    local bad; bad="$(commands_unapproved)"
+    local bad; bad="$(commands_rows | commands_unapproved)"
     [ -z "$bad" ] || { printf '%s\n' "$bad" | awk -F'\t' '{ printf "FLAG %s: %s\n", $1, $2 }'
       die "approved: ## Commands holds a command that is not a base-table shape and was not accepted — show it at the gate, then ck-shot commands --approve"; }
   fi
