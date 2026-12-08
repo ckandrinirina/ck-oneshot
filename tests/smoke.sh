@@ -386,6 +386,10 @@ has "commands: LD_PRELOAD= is flagged" "FLAG test: LD_PRELOAD" "$out"
 has "commands: PATH= is flagged" "FLAG lint: PATH=bin" "$out"
 has "commands: BASH_ENV= is flagged" "FLAG start: BASH_ENV" "$out"
 lacks "commands: CI= is allowed" "FLAG build" "$out"
+arch '- typecheck: ck-unity compile' '- test: ck-unity test editmode' '- test-one: ck-unity test --files {files}' '- test-e2e: ck-unity test playmode'
+has "commands: the ck-unity shapes are base-table shapes" "commands: all base-table shapes" "$(ck-shot commands --check)"
+arch '- test: ck-unity build Evil.Method'
+has "commands: ck-unity build is not a base-table shape" "FLAG test: ck-unity build" "$(ck-shot commands --check)"
 
 fresh cmds3; mkdir .ck-oneshot
 arch "- typecheck: npm run typecheck; touch $WORK/PWNED_PRE"

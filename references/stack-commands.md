@@ -52,10 +52,17 @@ changed later still stops.
 | `Cargo.toml` | `cargo fetch` | `cargo check` | `cargo build` | `cargo clippy` | `cargo test` |
 | `pyproject.toml` | `uv sync` or `pip install -e .` | `mypy <pkg>` or (none) | (none) | `ruff check .` | `pytest` |
 | `go.mod` | `go mod download` | `go vet ./...` | `go build ./...` | (none) | `go test ./...` |
+| `ProjectSettings/ProjectVersion.txt` (Unity) | (none) | `ck-unity compile` | (none) | (none) | `ck-unity test editmode` |
 
 The runner is the lockfile's: `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, `bun.lockb` →
 `bun`, else `npm`. Always the long form `<runner> run <script>`. Every `package.json` script the
 commands name is one wave 0 writes — never a command for a script that does not exist.
+
+**Unity** needs the ck-unity plugin (`/ck-unity:setup` first): `test-one` is
+`ck-unity test --files {files}`, `test-e2e` is `ck-unity test playmode`, and `start`/`smoke` are
+`(none)` — a game has no server to probe. Units write C# and `.asmdef` files only; scenes,
+prefabs and other serialized assets are made through the Editor bridge or by the person, and
+the blueprint lists them under `## Decisions` as hand-over steps.
 
 Several stacks (a Python API beside a Node web app): one line per key, each self-contained and
 run from the repository root, chained with `&&` (`typecheck: cd web && pnpm run typecheck && cd ../api && mypy app`).

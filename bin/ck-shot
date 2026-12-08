@@ -305,6 +305,7 @@ flag_rows() { # stdin key<TAB>value → the rows that are not base-table shapes
       pat[++n] = "^cd [A-Za-z0-9_./-]+$"
       pat[++n] = "^node [A-Za-z0-9_./-]+( --help| --version)?$"
       pat[++n] = "^(uv run |python3? -m )?(uvicorn|gunicorn|flask|fastapi) [A-Za-z0-9_.:/= -]+$"
+      pat[++n] = "^ck-unity (compile|test( (editmode|playmode|all))?( --files \\{files\\})?)$"
     }
     function seg_ok(g,   i) {
       sub(/^ +/, "", g); sub(/ +$/, "", g)
