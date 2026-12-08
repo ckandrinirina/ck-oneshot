@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.2] — 2026-12-08
+
+### Added
+- **shot**: Unity in the base command table (`typecheck: ck-unity compile`, `test: ck-unity test editmode`, no start or smoke), and `ck-shot commands` accepts the `ck-unity compile` / `ck-unity test …` shapes without a gate flag. Units write C# only; scenes and prefabs are hand-over steps.
+
 ## [2.0.1] — 2026-12-02
 
 ### Security
