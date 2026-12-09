@@ -710,7 +710,7 @@ cmd_verdicts() {
     v="$( { vlist "$f" deps_needed; echo; vlist "$fx" deps_needed; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$')"
     [ -n "$v" ] && deps="$deps"$'\n'"$v"
     # a unit that is plainly done, with nothing to act on, is only counted
-    if [ "$st" = done ] && [ -z "$body" ] && { [ ! -f "$fx" ] || [ "$(vfield "$fx" status)" = fixed ]; }; then continue; fi
+    if [ "$st" = 'done' ] && [ -z "$body" ] && { [ ! -f "$fx" ] || [ "$(vfield "$fx" status)" = fixed ]; }; then continue; fi
     printf '%s\n' "$head"; [ -n "$body" ] && printf '%s' "$body"
   done
   deps="$(printf '%s\n' "$deps" | grep -v '^$' | awk '!s[$0]++' | tr '\n' ' ' | sed 's/ $//')"
@@ -744,9 +744,9 @@ cmd_left() {
   local id st nd reset_ids="" kept="" n=0 never=0 line out="" d dst
   while IFS="$(printf '\t')" read -r id st nd; do
     [ -n "$id" ] || continue
-    [ "$st" = done ] && continue
+    [ "$st" = 'done' ] && continue
     if [ "$st" = doing ]; then
-      if [ "$(vfield "$RUN_DIR/verdicts/$id.md" status)" = done ]; then kept="$kept $id"
+      if [ "$(vfield "$RUN_DIR/verdicts/$id.md" status)" = 'done' ]; then kept="$kept $id"
       elif [ $reset = 1 ]; then reset_ids="$reset_ids $id"; fi
     fi
   done <<EOF
@@ -761,12 +761,12 @@ EOF
   fi
   while IFS="$(printf '\t')" read -r id st nd; do
     [ -n "$id" ] || continue
-    [ "$st" = done ] && continue
+    [ "$st" = 'done' ] && continue
     n=$((n + 1))
     line=""
     for d in $(printf '%s' "$nd" | tr ',' ' '); do
       dst="$(printf '%s\n' "$rows" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
-      [ -n "$dst" ] && [ "$dst" != done ] && line="$line${line:+, }$d ($dst)"
+      [ -n "$dst" ] && [ "$dst" != 'done' ] && line="$line${line:+, }$d ($dst)"
     done
     if [ "$st" = todo ] && [ -n "$line" ]; then out="$out""NEVER BUILT $id — waits on $line"$'\n'; never=$((never + 1))
     else out="$out""LEFT $id ($st)${line:+ — waits on $line}"$'\n'; fi
@@ -786,13 +786,13 @@ cmd_settle() {
     cur="$(printf '%s\n' "$sec" | sed -n 's/.* · status: \([a-z]*\) .*/\1/p' | head -n 1)"
     e2e=0; printf '%s\n' "$sec" | grep -q ' · group: e2e\( \|$\)' && e2e=1
     [ -n "$cur" ] || { echo "SKIP $id — not in the plan"; continue; }
-    [ "$cur" = done ] && { echo "DONE $id (already)"; continue; }
+    [ "$cur" = 'done' ] && { echo "DONE $id (already)"; continue; }
     f="$RUN_DIR/verdicts/$id.md"; fx="$RUN_DIR/verdicts/$id.fix.md"
     st="$(vfield "$f" status)"
     errs=0; [ -s "$LOG_DIR/errors" ] && errs="$(grep -c "^ERROR $id " "$LOG_DIR/errors")"
     left=""
     [ -f "$f" ] || left="no verdict"
-    [ -z "$left" ] && [ "$st" != done ] && left="verdict $st${st:+ — }$(vlist "$f" stubs_left)"
+    [ -z "$left" ] && [ "$st" != 'done' ] && left="verdict $st${st:+ — }$(vlist "$f" stubs_left)"
     [ -z "$left" ] && [ "$errs" -gt 0 ] && left="$errs file(s) with errors in the last verify ($LOG_DIR/errors)"
     # an e2e unit is proven only by its own run: built and typechecked is not passing
     if [ -z "$left" ] && [ $e2e = 1 ] && { ! grep -q 'test-e2e' "$LOG_DIR/steps.last" 2>/dev/null || [ "$(cat "$LOG_DIR/verify.last" 2>/dev/null)" != PASS ]; }; then
@@ -833,7 +833,7 @@ EOF
     else
       note="one-shot: no unit test (no logic worth pinning); verified by typecheck, build, lint and boot"
     fi
-    if res="$(plan done "$id" ${files[@]+"${files[@]}"} 2>&1)" && plan note "$id" "$note" >/dev/null 2>&1; then
+    if res="$(plan 'done' "$id" ${files[@]+"${files[@]}"} 2>&1)" && plan note "$id" "$note" >/dev/null 2>&1; then
       echo "DONE $id"
       [ -n "$out" ] && echo "  not recorded (missing on disk or not this unit's files): $out"
     else
@@ -923,7 +923,7 @@ cmd_issues() {
       for f in "$RUN_DIR"/issues/*.md; do [ -f "$f" ] || continue
         printf '%s\n' "$(sed -n 's/^# //p' "$f" | head -n 1)"; done ;;
     fetch)
-      shift; command -v gh >/dev/null || die "issues fetch needs the GitHub CLI (gh); paste the issues as text instead"
+      shift
       local open=0 label="" limit=30 ids="" a
       while [ $# -gt 0 ]; do case "$1" in
         --open) open=1 ;;
@@ -931,6 +931,9 @@ cmd_issues() {
         --limit) case "${2:-}" in ''|*[!0-9]*) die "--limit needs a number" ;; esac; limit="$2"; shift ;;
         *) ids="$ids $1" ;; esac; shift; done
       [ "$limit" -le 30 ] || limit=30
+      [ $open = 1 ] || [ -n "$label" ] || [ -n "$(printf '%s' "$ids" | tr -d ' ')" ] \
+        || die "issues fetch needs issue numbers, URLs, --open or --label"
+      command -v gh >/dev/null || die "issues fetch needs the GitHub CLI (gh); paste the issues as text instead"
       if [ $open = 1 ] || [ -n "$label" ]; then
         local q=(issue list --state open --limit "$limit" --json number -q '.[].number')
         [ -n "$label" ] && q+=(--label "$label")

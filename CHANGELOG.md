@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **issues**: `ck-shot issues fetch` with nothing to fetch says so before asking for the GitHub CLI, so the hint names what is really missing.
+- **ci**: the Linux lint job passes again — literal `done` arguments are quoted and the smoke suite's `cd` calls are guarded.
+
 ## [2.1.0] — 2026-12-09 (LTS)
 
 Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for. No behaviour change beyond what is listed.

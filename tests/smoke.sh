@@ -240,7 +240,7 @@ has "verify: a failing journey maps to the e2e unit" "ERROR T-04 e2e/checkout.sp
 eq  "verify: a failing journey exits 1" "1" "$rc"
 arch '- typecheck: echo "src/cart.ts(3,1): error TS1"; exit 2' '- test-e2e: echo "listen EPERM: operation not permitted"; exit 1'
 has "verify: a real error still fails beside a BLOCKED e2e" "VERIFY: FAIL — typecheck" "$(ck-shot verify --steps typecheck,test-e2e)"
-P="$KEEP"; cd "$P"
+P="$KEEP"; cd "$P" || exit 1
 
 # ---- smoke -----------------------------------------------------------------------
 echo "=== smoke ==="
@@ -500,7 +500,7 @@ eq  "pin: one line per package, in order" "npm:react 1.2.3
 npm:vitest 1.2.3
 bad name — REFUSED (not a package name)
 -x — REFUSED (not a package name)" "$out"
-P="$KEEP"; cd "$P"
+P="$KEEP"; cd "$P" || exit 1
 
 # ---- hand-over -------------------------------------------------------------------
 echo "=== handover ==="
