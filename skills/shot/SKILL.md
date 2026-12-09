@@ -1,6 +1,6 @@
 ---
 name: shot
-description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, API description, design doc, a Claude Design link or a short idea — fast, with many parallel subagents and only essential tests, ending in a project that builds, lints, passes its tests and boots, and that ck-code-lite or ck-code can take over. Also resumes a one-shot run that stopped. Argument is optional document paths or an idea, plus --yes or --workflow.
+description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, Claude Design link or short idea — ending in a project that builds, tests and boots. Also resumes a stopped one-shot run.
 argument-hint: "[docs… | idea] [claude.ai/design URL] [--yes] [--workflow]"
 effort: high
 allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync Artifact

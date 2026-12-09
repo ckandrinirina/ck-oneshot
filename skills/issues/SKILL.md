@@ -1,6 +1,6 @@
 ---
 name: issues
-description: Use when a list of issues in an existing project should be fixed or built in one run — GitHub issue numbers or URLs, all open issues or one label, or a list pasted as text — with parallel subagents and one question, ending in a verified branch the user ships. Also resumes an issue run that stopped. Not for a new project (use shot) or a ck-code project. Argument is issue numbers, URLs, --open, --label <name>, or text, plus --yes.
+description: Use when a list of issues in an existing project should be fixed or built in one run — GitHub issue numbers or URLs, all open issues, one label, or pasted text — ending in a tested branch. Also resumes a stopped run. Not for a new project (use shot).
 argument-hint: "[#N … | URL … | --open | --label <name> | \"text\"] [--yes]"
 effort: high
 allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git add*) Bash(git commit*) Bash(git grep*) Bash(gh issue view*) Bash(gh issue list*) Bash(ls*) Bash(mkdir*)
