@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-09 (LTS)
+
+Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for. No behaviour change beyond what is listed.
+
+### Changed
+- **all skills**: every description is now 250 characters or fewer (2,366 → 1,743 characters in total). Descriptions load into every session, and past Claude Code's listing budget they are dropped altogether, which stops a skill from starting on a plain-language request. The triggers stay; the argument lists moved out, since `argument-hint` already carries them.
+- **report**: the issue title goes through a quoted heredoc, as in ck-tools, so a title with quotes or `$` cannot break the command.
+
 ## [2.0.2] — 2026-12-08
 
 ### Added
