@@ -597,6 +597,15 @@ else
   echo "skip    vendored copy: ck-code-lite is not checked out beside this plugin"
 fi
 
+# ---- lint ------------------------------------------------------------------------
+echo "=== shellcheck ==="
+if command -v shellcheck >/dev/null 2>&1; then
+  out="$(cd "$ROOT" && grep -lE '^#!.*(bash|sh)$' bin/* | tr '\n' '\0' | xargs -0 shellcheck -S warning 2>&1)"; rc=$?
+  [ "$rc" -eq 0 ] && ok "shellcheck -S warning: every shell script clean" || bad "shellcheck -S warning: every shell script clean" "$out"
+else
+  echo "skip    shellcheck is not installed"
+fi
+
 echo
 echo "passed $PASS · failed $FAIL"
 [ "$FAIL" -eq 0 ]

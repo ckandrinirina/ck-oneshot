@@ -460,13 +460,13 @@ cmd_verify() {
   { for s in $(printf '%s' "$failed" | tr ',' ' '); do
     error_files < "$LOG_DIR/$s.log" | while IFS="$(printf '\t')" read -r f l; do
       r="$(owner_of "$map" "$f")"; o="${r%%$'\t'*}"; rf="${r#*$'\t'}"
-      if [ -n "$known" ] && printf '%s\n' "$known" | grep -qxF "$(errkey "$f" "$l")"; then
+      if [ -n "$known" ] && grep -qxF "$(errkey "$f" "$l")" <<<"$known"; then
         printf 'KNOWN %s %s — %s\n' "${o:-UNOWNED}" "$rf" "$(printf '%s' "$l" | cut -c1-200)"; continue
       fi
       printf 'ERROR %s %s — %s\n' "${o:-UNOWNED}" "$rf" "$(printf '%s' "$l" | cut -c1-200)"
     done
     if [ -z "$(error_files < "$LOG_DIR/$s.log" | head -n 1)" ]; then
-      if [ -n "$known" ] && printf '%s\n' "$known" | grep -qxF "UNPARSED $s"; then
+      if [ -n "$known" ] && grep -qxF "UNPARSED $s" <<<"$known"; then
         echo "KNOWN UNOWNED (no file named) — $s failed the same way before the run"
       else
         echo "ERROR UNOWNED (no file named) — last lines of $LOG_DIR/$s.log:"
@@ -480,11 +480,11 @@ cmd_verify() {
     for s2 in $(printf '%s' "$failed" | tr ',' ' '); do
       grep -qx "STEP $s2" "$LOG_DIR/baseline" || { new=1; break; }
       if [ -z "$(error_files < "$LOG_DIR/$s2.log" | head -n 1)" ]; then
-        printf '%s\n' "$known" | grep -qxF "UNPARSED $s2" || { new=1; break; }
+        grep -qxF "UNPARSED $s2" <<<"$known" || { new=1; break; }
         continue
       fi
       if [ -n "$(error_files < "$LOG_DIR/$s2.log" | while IFS="$(printf '\t')" read -r f l; do
-            printf '%s\n' "$known" | grep -qxF "$(errkey "$f" "$l")" || echo new; done)" ]; then new=1; break; fi
+            grep -qxF "$(errkey "$f" "$l")" <<<"$known" || echo new; done)" ]; then new=1; break; fi
     done
     if [ $new = 0 ]; then
       echo "VERIFY: PASS — only failures that existed before the run ($failed)"
@@ -596,7 +596,7 @@ abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "${1#./}" 
 # the unit's files: list, one path per line, ./ stripped
 unit_files() { printf '%s\n' "$1" | sed -n 's/.* · files: //p' | head -n 1 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#^\./##' | grep -v '^$'; }
 
-has_test_file() { printf '%s\n' "$1" | grep -qE '\.(test|spec)\.[A-Za-z]+$|_test\.[A-Za-z]+$|(^|/)test_[^/]*\.py$'; }
+has_test_file() { grep -qE '\.(test|spec)\.[A-Za-z]+$|_test\.[A-Za-z]+$|(^|/)test_[^/]*\.py$' <<<"$1"; }
 
 cmd_brief() {
   local ids="" notes="" id paths=0 count=0
@@ -660,7 +660,7 @@ cmd_brief() {
         printf 'Existing code: edit in place, keep the project'"'"'s conventions, change nothing the issue does not need.\n'
         printf 'Contracts: the files your section'"'"'s files import — read them before editing.\n'
       fi
-      if printf '%s\n' "$sec" | grep -q ' · group: e2e\( \|$\)'; then
+      if grep -q ' · group: e2e\( \|$\)' <<<"$sec"; then
         reqs="$(printf '%s\n' "$sec" | awk '/^### Acceptance/ {f = 1; next} /^### / {f = 0} f' | grep -oE 'R[0-9]+-[0-9]+' | awk '!s[$0]++' | tr '\n' ' ')"
         line="$(tr -d '\r' < "$(plan_file)" | awk -v me="$id" -v reqs=" $reqs " '
           /^T-[0-9]+ · status: / { id = $1; i = index($0, " · files: "); files[id] = i ? substr($0, i + 10) : ""; sub(/^ +/, "", files[id]); acc = 0; next }
@@ -784,7 +784,7 @@ cmd_settle() {
   for id in "$@"; do
     sec="$(plan show "$id" 2>/dev/null)"
     cur="$(printf '%s\n' "$sec" | sed -n 's/.* · status: \([a-z]*\) .*/\1/p' | head -n 1)"
-    e2e=0; printf '%s\n' "$sec" | grep -q ' · group: e2e\( \|$\)' && e2e=1
+    e2e=0; grep -q ' · group: e2e\( \|$\)' <<<"$sec" && e2e=1
     [ -n "$cur" ] || { echo "SKIP $id — not in the plan"; continue; }
     [ "$cur" = 'done' ] && { echo "DONE $id (already)"; continue; }
     f="$RUN_DIR/verdicts/$id.md"; fx="$RUN_DIR/verdicts/$id.fix.md"
@@ -818,8 +818,8 @@ EOF
     while IFS= read -r p; do
       [ -n "$p" ] || continue
       p="${p#./}"; p="${p#"$PWD"/}"
-      if [ -e "$p" ] && printf '%s\n' "$uf" | grep -qxF -- "$p"; then
-        printf '%s\n' ${files[@]+"${files[@]}"} | grep -qxF -- "$p" || files+=("$p")
+      if [ -e "$p" ] && grep -qxF -- "$p" <<<"$uf"; then
+        grep -qxF -- "$p" <<<"$(printf '%s\n' ${files[@]+"${files[@]}"})" || files+=("$p")
       else out="$out${out:+, }$p"; fi
     done <<EOF
 $( { vlist "$f" files_written; echo; vlist "$fx" files_written; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//' | grep -v '^$')
