@@ -227,6 +227,10 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 
 ## PHASE 8: HAND-OVER
 
+**Sub-sessions.** When this session started any in the desktop app (or a summary says so), run
+`ck-shot-sub guide` and follow it first: it lands their branches here, and archives each one once
+nothing of it can be lost. What it landed is verified once more.
+
 1. Bring `.ck-oneshot/ARCHITECTURE.md` up to date with `Edit`, by section, never a full
    rewrite: `## Stack` with every dependency installed during the run, `## Commands` confirmed
    by the last verify, a real `test:` line. Core ≤ 150 lines.

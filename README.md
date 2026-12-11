@@ -167,6 +167,7 @@ works from the first change.
 | `ck-shot pin <pkg>…` | latest stable versions from the registries, in parallel, package names checked |
 | `ck-shot mark <name>` · `foundation` · `left [--reset]` · `branch` | run markers, the foundation units still to build, units not done (and what can never be scheduled behind them), the issue run's branch |
 | `ck-shot init issues` · `issues fetch\|list` · `finish` | start an issue run, save issues as data, end it |
+| `ck-shot-sub guide\|land\|check` | desktop side sessions started during a run: merge their finished work into this branch, then archive each one once every commit landed and no file is unsaved |
 | `ck-shot verify --baseline` | record what fails before an issue run; later runs mark it `KNOWN` |
 
 ## Settings

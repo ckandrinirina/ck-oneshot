@@ -1,5 +1,5 @@
 {
-  "description": "ck-oneshot hooks: the mod (hooks module) for the cost guard, commit attribution during a run, compaction after builder waves and the update check, and the bug reporter that spots a crash in this plugin's own scripts",
+  "description": "ck-oneshot hooks: the mod (hooks module) for the cost guard, commit attribution during a run, compaction after builder waves and the update check, and the bug reporter that spots a crash in this plugin's own scripts, and the reminder to land and archive sub-sessions, added only when one starts",
   "modules": [
     "./mod/register.tsx"
   ],
@@ -11,6 +11,16 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/ck-shot-report hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__ccd_session__start_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/ck-shot-sub hook",
             "timeout": 10
           }
         ]

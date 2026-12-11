@@ -180,6 +180,10 @@ With a design-map, the design check of [design-check.md](../shot/references/desi
 runs once, and its `DIFF` lines go to the owning unit's fixer in one more round.
 Commit the fixes: `fix: verify fixes for the issue run`.
 
+**Sub-sessions.** When this session started any in the desktop app (or a summary says so), run
+`ck-shot-sub guide` and follow it: it lands their branches here, and archives each one once nothing
+of it can be lost. What it landed is verified once more.
+
 Then `ck-shot finish` (checks a lite plan, removes `.ck-oneshot/`, and the branch too when it
 created it and nothing was committed) — the branch keeps every commit; nothing of the run
 directory is committed.

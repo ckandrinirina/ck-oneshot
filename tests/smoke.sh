@@ -47,6 +47,53 @@ has "greenfield: source is an existing project" "EXISTING — source files: src/
 rm -r src; mkdir -p _ck-code-lite/tasks && : > _ck-code-lite/tasks/PLAN.md
 has "greenfield: a lite plan is an existing project" "EXISTING — a ck-code or ck-code-lite plan" "$(ck-shot greenfield)"
 
+# ---- sub-sessions: land, check, hook -------------------------------------------------
+echo "=== ck-shot-sub ==="
+SD="$(mktemp -d "${TMPDIR:-/tmp}/ck-sub-smoke.XXXXXX")"; SD="$(cd "$SD" && pwd -P)"; SW="$SD/r/.claude/worktrees"
+(
+  mkdir -p "$SD/r/.ck-oneshot" "$SW" && cd "$SD/r" && git init -q . && git config user.email t@t && git config user.name t \
+    && printf '.claude/\n' >.git/info/exclude && echo a >f && git add f && git commit -qm a && git branch -M main && git checkout -q -b epic/01-x
+  for n in good clash dirty moved; do git worktree add -q -b "claude/$n" "$SW/$n" 2>/dev/null; done
+  cd "$SW/good" && echo g >g && git add g && git commit -qm "fix: good work"
+  cd "$SW/clash" && echo c >f && git commit -qam "fix: clash"
+  cd "$SW/dirty" && echo d >untracked
+  cd "$SW/moved" && git checkout -q -b fix/elsewhere && echo m >m && git add m && git commit -qm "fix: moved" && git checkout -q claude/moved
+) >/dev/null 2>&1
+SUB() { ( cd "$SD/r" && ck-shot-sub "$@" 2>&1 ); }
+has "ck-shot-sub check: unlanded commits are kept" "KEEP — claude/good has commits that are not landed" "$(SUB check "$SW/good" claude/good)"
+has "ck-shot-sub check: untracked files are kept" "KEEP — uncommitted files" "$(SUB check "$SW/dirty" claude/dirty)"
+has "ck-shot-sub land: uncommitted work is refused" "KEEP — uncommitted files" "$(SUB land "$SW/dirty")"
+has "ck-shot-sub check: work on a branch the app does not list is found" "KEEP — fix/elsewhere has commits" "$(SUB check "$SW/moved" claude/moved)"
+has "ck-shot-sub land: that branch lands by name" "LANDED — 1 commit(s) merged into epic/01-x" "$(SUB land fix/elsewhere)"
+has "ck-shot-sub check: then it is safe" "SAFE" "$(SUB check "$SW/moved" claude/moved)"
+has "ck-shot-sub land: merges the worktree's branch" "LANDED — 1 commit(s)" "$(SUB land "$SW/good")"
+eq "ck-shot-sub land: the merge title names the work, not the app's branch" "Merge sub-task: fix: good work" "$(git -C "$SD/r" log -1 --format=%s)"
+has "ck-shot-sub check: landed work is safe" "SAFE" "$(SUB check "$SW/good" claude/good)"
+has "ck-shot-sub land: a second time changes nothing" "nothing new" "$(SUB land "$SW/good")"
+( cd "$SD/r" && echo mine >f && git commit -qam mine ) >/dev/null 2>&1
+has "ck-shot-sub land: a conflict names the file" "KEEP — conflict in f" "$(SUB land "$SW/clash")"
+eq "ck-shot-sub land: a conflict leaves this checkout clean" "" "$(git -C "$SD/r" status --porcelain -uno)"
+eq "ck-shot-sub land: no merge is left open" "no" "$([ -e "$SD/r/.git/MERGE_HEAD" ] && echo yes || echo no)"
+( cd "$SW/clash" && git reset -q --hard epic/01-x && echo s1 >s && git add s && git commit -qm s1 && echo s2 >s && git commit -qam s2 \
+  && cd "$SD/r" && git merge -q --squash claude/clash && git commit -qm squashed ) >/dev/null 2>&1
+has "ck-shot-sub check: a squash-merged branch is safe" "SAFE" "$(SUB check "" claude/clash)"
+has "ck-shot-sub check: a worktree and branch both gone prove nothing" "KEEP — neither" "$(SUB check "$SW/none" claude/none)"
+( cd "$SD/r" && echo wip >>f ); ( cd "$SW/good" && echo h >h && git add h && git commit -qm h ) >/dev/null 2>&1
+has "ck-shot-sub land: tracked changes here are refused" "KEEP — tracked changes in this checkout" "$(SUB land "$SW/good")"
+( cd "$SD/r" && git checkout -q -- f && git checkout -q main ) >/dev/null 2>&1
+rmdir "$SD/r/.ck-oneshot"
+has "ck-shot-sub land: refused on the trunk once the run is over" "KEEP — this checkout is on the trunk" "$(SUB land "$SW/good")"
+mkdir "$SD/r/.ck-oneshot"
+has "ck-shot-sub land: a running one-shot lands on the trunk" "LANDED" "$(SUB land "$SW/good")"
+SEV='{"hook_event_name":"PostToolUse","tool_name":"mcp__ccd_session__start_session","tool_input":{"title":"x"}}'
+has "ck-shot-sub hook: a started session brings the reminder" 'ck-shot-sub guide' "$(printf '%s' "$SEV" | CLAUDE_PROJECT_DIR="$SD/r" ck-shot-sub hook)"
+eq "ck-shot-sub hook: the reminder is valid JSON" "ok" "$(printf '%s' "$SEV" | CLAUDE_PROJECT_DIR="$SD/r" ck-shot-sub hook | python3 -I -c 'import json,sys; json.load(sys.stdin); print("ok")')"
+eq "ck-shot-sub hook: silent for a cloud session" "" "$(printf '%s' "${SEV%\}\}},\"target\":\"cloud\"}}" | CLAUDE_PROJECT_DIR="$SD/r" ck-shot-sub hook)"
+rmdir "$SD/r/.ck-oneshot"
+eq "ck-shot-sub hook: silent in a project the plugin does not run" "" "$(printf '%s' "$SEV" | CLAUDE_PROJECT_DIR="$SD/r" ck-shot-sub hook)"
+has "ck-shot-sub guide: names this plugin's command" "ck-shot-sub check <cwd> <branch>" "$(ck-shot-sub guide)"
+rm -rf "$SD"
+
 # ---- design link -----------------------------------------------------------------
 echo "=== design ==="
 U=3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f
