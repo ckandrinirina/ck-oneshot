@@ -41,6 +41,7 @@ test("compaction waits for background builders, then runs once", async ($, on) =
     value: (live ? [{ type: "ck-oneshot:unit-builder", status: "running" }] : []) as never,
   }));
   on("ui.toast", () => ({ value: undefined }));
+  on("session.usage", () => ({ value: { startedAt: 0, context: { window: 1_000_000, tokens: 420_000 }, rateLimits: [] } }));
   on("session.compact", () => {
     compacted += 1;
     return { skip: "the test keeps its messages" };
@@ -77,6 +78,7 @@ test("other agents never count toward compaction", async ($, on) => {
   const clock = mock.clock(on);
   let compacted = 0;
   on("agent.list", () => ({ value: [] }));
+  on("session.usage", () => ({ value: { startedAt: 0, context: { window: 1_000_000, tokens: 420_000 }, rateLimits: [] } }));
   on("session.compact", () => {
     compacted += 1;
     return { skip: "x" };

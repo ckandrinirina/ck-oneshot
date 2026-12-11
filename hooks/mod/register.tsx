@@ -15,8 +15,8 @@ import type { EngineInterface, Register } from "claude-code";
 import {
   armIdle,
   compactIfDue,
-  contextUse,
-  COMPACT_FLOOR,
+  compactFloor,
+  contextTokens,
   endsWithQuestion,
   forgetCompaction,
   parseCompactAt,
@@ -77,8 +77,8 @@ async function afterTurn(
   cacheClosing = false,
 ): Promise<void> {
   try {
-    const use = await contextUse($);
-    const isBig = (use.tokens ?? 0) >= COMPACT_FLOOR;
+    const tokens = await contextTokens($);
+    const isBig = (tokens ?? 0) >= compactFloor(compactAt);
     if (builders < 2 && !(isBig && (await runIsLive($)))) return;
     const all = await $.agent.list();
     const live = all.some(
@@ -91,8 +91,7 @@ async function afterTurn(
       {
         reason,
         live: live || all.some((a) => a.status === "pending" || a.status === "running"),
-        tokens: use.tokens,
-        window: use.window,
+        tokens,
         runOver,
         // A run's whole state is in .ck-oneshot/: no step is held only by the transcript.
         inProgress: false,
@@ -103,7 +102,7 @@ async function afterTurn(
     );
     if (isCompacted) return;
     // Waves too small to be worth compacting are over all the same.
-    if (runOver && use.tokens !== undefined && !isBig) builders = 0;
+    if (runOver && !isBig) builders = 0;
     if (isBig && reason === "answer" && !cacheClosing)
       await armIdle($, () => void afterTurn($, reason, answer, true));
   } catch {

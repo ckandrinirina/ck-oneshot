@@ -41,8 +41,8 @@ Run it again in the same folder to resume a run that stopped: every phase and ev
 leaves a mark, and nothing finished is redone. After each committed wave the run prints a
 safe point, so a long run can go on in a fresh session: `/clear`, then `/ck-oneshot:shot`
 (or `/ck-oneshot:issues`). While a run is live, the mod also compacts the session between turns
-at the moments that cost nothing: once its builders and fixers have finished (at 60K tokens of
-context or more), past `compact_at` (150K by default), or just before the prompt cache expires.
+from 400K tokens of context: once its builders and fixers have finished, or just before the prompt
+cache expires, and past `compact_at` (500K by default) in any case. Under 400K it never does.
 Never under a running agent; the run's state is in `.ck-oneshot/` and git, and every compaction is
 told to keep the phase, your decisions and any open question.
 
@@ -167,7 +167,7 @@ works from the first change.
 
 ## Settings
 
-`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on), `compact_at` (`150`, thousands of tokens) and `update_check` (on).
+`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on), `compact_at` (`500`, thousands of tokens) and `update_check` (on).
 
 ## Compatibility
 
