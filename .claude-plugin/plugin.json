@@ -3,7 +3,7 @@
   "name": "ck-oneshot",
   "displayName": "CK Oneshot",
   "description": "Build a whole new project in one run from whatever documents exist — spec, PRD, architecture, API description or a short idea. Digests the docs with parallel readers, fixes every shared contract in one blueprint, asks once, then builds in wide waves of subagents with a model chosen per unit, verifies install, typecheck, build, lint and boot with a fix loop, and hands over in ck-code-lite's layout for adjustments. Also fixes a batch of issues in an existing project the same way: parallel triage, one question, waves of fixes, verified against a baseline of the project's own tests.",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "author": {
     "name": "ckandrinirina",
     "email": "ckandrinirina@gmail.com"
@@ -23,7 +23,7 @@
   ],
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
-    "claude-code": ">=2.1.287"
+    "claude-code": ">=2.1.334"
   },
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -35,9 +35,15 @@
     },
     "compact_after_waves": {
       "type": "boolean",
-      "title": "Compact after builder waves",
-      "description": "Compact the session once a shot or issues run's builders and fixers have finished, so a long run or a resume starts from a small context.",
+      "title": "Compact at the right moment",
+      "description": "During a run, compact the session between turns when its waves have finished, when the context is large, or just before the prompt cache expires. Never under a running agent.",
       "default": true
+    },
+    "compact_at": {
+      "type": "string",
+      "title": "Compaction ceiling (thousand tokens)",
+      "description": "Compact at the next clean turn end once the context passes this many thousand tokens (80 at least). Work in progress or an open question holds it until half as much again.",
+      "default": "150"
     },
     "update_check": {
       "type": "boolean",
