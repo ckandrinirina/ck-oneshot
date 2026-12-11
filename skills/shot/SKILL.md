@@ -3,7 +3,7 @@ name: shot
 description: Use when a whole new project should be built in one run from whatever documents exist — a spec, PRD, architecture note, Claude Design link or short idea — ending in a project that builds, tests and boots. Also resumes a stopped one-shot run.
 argument-hint: "[docs… | idea] [claude.ai/design URL] [--yes] [--workflow]"
 effort: high
-allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync Artifact
+allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git ls-files*) Bash(ls*) Bash(mkdir*) Bash(shasum*) Bash(cp*) DesignSync Artifact Skill
 ---
 
 # Shot — One Run From Documents to a Working Project
@@ -197,6 +197,11 @@ When the loop ends: `ck-shot left` — its `LEFT` and `NEVER BUILT` lines (units
 
 ## PHASE 7: FINAL VERIFY
 
+**Malagasy text first.** Builders write it but cannot check it. When the product speaks Malagasy (a
+locale file, or labels in a page), run the `ck-tools:malagasy` skill once on the files holding
+it (`check <files>`, unattended: never a question), before step 1 so the tests see the final
+text. ck-tools not installed → the report says `Malagasy text not checked: install ck-tools`, with the files.
+
 1. `ck-shot verify --install --steps typecheck,build,lint,test` (a clean install proves the
    lockfile; `test` runs every unit test against the whole app), then `ck-shot smoke`.
    Failures → the fix round of Phase 6 step 5 (smoke errors go to the unit owning the files in
@@ -259,4 +264,5 @@ What still fails after that is reported, never hidden, and its unit stays `doing
 - Never write `_ck-code/tasks/VERSION.md` or `_ck-code/docs/architecture/` — they mark a ck-code project.
 - Never call a `DesignSync` write method or publish to a design artifact; never build silently
   without a design the user linked.
+- Never hand over Malagasy text the `ck-tools:malagasy` skill has not checked without saying so.
 - Commits carry no AI attribution.

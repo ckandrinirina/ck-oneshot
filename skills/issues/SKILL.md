@@ -3,7 +3,7 @@ name: issues
 description: Use when a list of issues in an existing project should be fixed or built in one run — GitHub issue numbers or URLs, all open issues, one label, or pasted text — ending in a tested branch. Also resumes a stopped run. Not for a new project (use shot).
 argument-hint: "[#N … | URL … | --open | --label <name> | \"text\"] [--yes]"
 effort: high
-allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git add*) Bash(git commit*) Bash(git grep*) Bash(gh issue view*) Bash(gh issue list*) Bash(ls*) Bash(mkdir*)
+allowed-tools: Bash(ck-shot*) Bash(git status*) Bash(git diff*) Bash(git log*) Bash(git rev-parse*) Bash(git add*) Bash(git commit*) Bash(git grep*) Bash(gh issue view*) Bash(gh issue list*) Bash(ls*) Bash(mkdir*) Skill
 ---
 
 # Issues — One Run From an Issue List to a Verified Branch
@@ -165,6 +165,10 @@ When the loop ends: `ck-shot left` — its `LEFT` and `NEVER BUILT` lines go to 
 then `ck-shot mark built`.
 
 ## PHASE 7: FINAL VERIFY
+
+When a fix wrote Malagasy text a user reads, first run the `ck-tools:malagasy` skill once on those files
+(`check <files>`, unattended: never a question). ck-tools not installed → the report says
+`Malagasy text not checked: install ck-tools`, with the files.
 
 `ck-shot verify --install --steps typecheck,build,lint,test`, then `ck-shot smoke` when
 `## Commands` has a `smoke:` line (`BLOCKED`/`BUSY` as in `shot`). Fix rounds as in Phase 6.
