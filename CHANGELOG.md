@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-11
+
+### Added
+- **compaction**: while a run is live, the session is also compacted when the context is large (`compact_at`, 150K by default) or just before the prompt cache expires, not only once the builders have finished. Never under a running agent.
+- **compaction**: every compaction during a run, Claude Code's own included, is told to keep the phase, the wave under way, your decisions, any open question and the last failing check.
+
+### Changed
+- **compaction**: waves that leave a small context (under 60K tokens) are no longer compacted: it cost more than it saved.
+- **plugin.json**: needs Claude Code 2.1.334 or later. An older Claude Code keeps the last version that fits it.
+
+### Fixed
+- **compaction**: the mod's own compaction never ran in Claude Desktop, the editors or the SDK, where Claude Code refuses the call it used, and said nothing. It now runs a `/compact` there.
+- **cost guard**: a workflow script's agents no longer escape the Fable gate and the cheap default model. A Fable model named by its full id is caught too.
+
 ## [2.1.2] — 2026-12-11
 
 ### Changed
