@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-11
+
+### Changed
+- **shot, issues**: Malagasy text the builders wrote goes through the `ck-tools:malagasy` skill once, before the final verify. Without ck-tools, the report says the text was not checked.
+
 ## [2.1.1] — 2026-12-10
 
 ### Fixed
