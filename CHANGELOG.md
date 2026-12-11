@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.2] — 2026-12-11
+
+### Changed
+- **unit-builder**: builders search for an existing helper, type, hook or component before writing one, and again before they return. One they cannot import or extend is asked for as a contract request, not copied.
+- **issues**: the scout names the existing code each fix should reuse, and the builder's brief carries it.
+- **shot**: a helper two or more units need is now a contract, written once before the waves, so parallel builders no longer each write their own.
+
 ## [2.2.1] — 2026-12-11
 
 ### Changed
