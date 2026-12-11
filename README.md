@@ -40,8 +40,11 @@ verifies them against the project's own tests (see [Issue runs](#issue-runs)).
 Run it again in the same folder to resume a run that stopped: every phase and every wave
 leaves a mark, and nothing finished is redone. After each committed wave the run prints a
 safe point, so a long run can go on in a fresh session: `/clear`, then `/ck-oneshot:shot`
-(or `/ck-oneshot:issues`). Once a turn's builders and fixers have finished, the mod compacts
-the session on its own.
+(or `/ck-oneshot:issues`). While a run is live, the mod also compacts the session between turns
+at the moments that cost nothing: once its builders and fixers have finished (at 60K tokens of
+context or more), past `compact_at` (150K by default), or just before the prompt cache expires.
+Never under a running agent; the run's state is in `.ck-oneshot/` and git, and every compaction is
+told to keep the phase, your decisions and any open question.
 
 ## Claude Design
 
@@ -123,7 +126,7 @@ carries 30 copies of the stack and conventions through every later turn.
 **Models per unit.** The blueprint gives every unit a tier — Haiku for config, static pages
 and boilerplate, Sonnet by default, Opus for units that must decide (auth, payments,
 concurrency, the foundation). A unit still failing after its fix round is retried one tier up.
-Effort never goes above `high`, and Fable is never dispatched without your yes (the cost guard).
+Effort never goes above `high`, and Fable is never dispatched without your yes (the cost guard), by a workflow's agents either.
 
 **Engines.** The default is one message of subagents per wave. `--workflow` runs each wave as
 the plugin's `shot-wave` dynamic workflow — schema-checked verdicts, scripted retry one tier
@@ -164,11 +167,11 @@ works from the first change.
 
 ## Settings
 
-`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on) and `update_check` (on).
+`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on), `compact_at` (`150`, thousands of tokens) and `update_check` (on).
 
 ## Compatibility
 
-Needs Claude Code 2.1.287 or later (mods); tested with Claude Code 2.1.330. `--workflow` needs
+Needs Claude Code 2.1.334 or later (mods); tested with Claude Code 2.1.337. `--workflow` needs
 the `Workflow` tool (dynamic workflows on). It is opt-in and its live runs are not yet covered by
 the release checks — the default engine is.
 
