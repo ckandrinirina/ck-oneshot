@@ -97,7 +97,7 @@ Units are issues, not files:
    another, `group:` the issue ID in lowercase (`issue-12`, `issue-l3`), `files:` the scout's
    FILES and NEW (the TEST file among them), acceptance criteria prefixed with the issue ID
    (`- [ ] #12 …`) — plus `- [ ] #12 regression test: <what TEST pins>` when TEST is not
-   `none` — and the scout's NOTES under `### Notes`.
+   `none` — and, under `### Notes`, the scout's NOTES and its REUSE as a `Reuse: …` line.
 3. `.ck-oneshot/units` — the new unit IDs, one per line (errors map only to these).
    `.ck-oneshot/models` — `T-NN <tier> <reason>`, from the scouts. With a design,
    `.ck-oneshot/design-map` — `T-NN <the scout's CARDS line>` for each unit whose CARDS is
@@ -145,7 +145,8 @@ As `shot` Phase 6 ([engines.md](../shot/references/engines.md)), with these diff
   (never `--all`: a lite plan may hold other todo work). `ck-shot plan set doing <IDs>`, then
   `ck-shot brief <IDs>`.
 - **The unit prompt** is `shot`'s two lines. In an issue run the brief adds the issue file
-  (marked untrusted), the scout's NOTES (in the section) and `Existing code: edit in place …`;
+  (marked untrusted), the scout's NOTES and `Reuse:` line (in the section), `Existing code: edit in place …`
+  and `Reuse before adding …`;
   its contracts are the files the unit imports, not wave-0 contracts. A unit in
   `.ck-oneshot/design-map` gets the `Design:` and `Cards:` lines; one the user let depart from
   the design is briefed with `--note "Departs from the design (approved at the gate): <the

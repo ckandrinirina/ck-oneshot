@@ -80,6 +80,8 @@ with a schema, return the same verdict as the structured output too.
   a contract file, goes in `contract_requests` — never write it yourself; a peer may own it.
 - Never edit a manifest, a lockfile, a config shared by the project, `.ck-oneshot/` (except
   your own verdict file) or anything under `tasks/` or `docs/`.
+- Never write a helper, type or component that a contract or the project already has: `Grep` first
+  (`builder-contract.md` § Before writing).
 - Never use a package that is not in `## Stack` without naming it under `deps_needed`, and never
   name a version from memory: write the package alone and the orchestrator pins it.
 - Never write tests unless your `files:` lists a test file; then only what

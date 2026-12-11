@@ -78,7 +78,7 @@ by `/ck-code-lite:design` is used as it is. Pixel-level render-and-diff checks r
 | Phase | What happens |
 |---|---|
 | Start | refuses a ck-code project, a dirty tree or a live run; a ck-code-lite project keeps its `_ck-code-lite/tasks/PLAN.md`, any other repo gets a run plan; a new `ck-oneshot/issues-<date>` branch when you are on the default branch |
-| Triage | one Haiku `issue-scout` per issue, all at once: kind, verdict (`ready`, `needs-info`, `too-big`, `duplicate`, `not-code`, `sensitive`), the files the fix touches, acceptance criteria, a regression unit test when the cause is logic, a model tier |
+| Triage | one Haiku `issue-scout` per issue, all at once: kind, verdict (`ready`, `needs-info`, `too-big`, `duplicate`, `not-code`, `sensitive`), the files the fix touches, the existing code it should reuse, acceptance criteria, a regression unit test when the cause is logic, a model tier |
 | Plan + gate | one unit per ready issue; two issues on the same file land in different waves; the **one** question shows the table and lets you pick which `sensitive` issues to build |
 | Baseline | install, typecheck, build, lint and the project's tests **before** any change — what already fails is printed as `KNOWN` later, never blamed on the fixes |
 | Waves | the same no-Bash builders, verify after each wave (with tests), fixers for new errors only, one commit per wave naming the issues |
@@ -114,6 +114,10 @@ the blueprint and written as code before any builder starts. Each file has exact
 cannot leave half-installed dependencies or fight over the lockfile; they return
 `deps_needed` and `contract_requests`, and the orchestrator applies them between waves. Every
 verify error names a file, and every file names its unit.
+
+**Reuse before new code.** A helper two units need is a contract, written once before the waves.
+Builders search for existing code before adding a helper, type or component, and again before
+they return. In an issue run, the scout names the project's code each fix should reuse.
 
 **A small orchestrator, even on long runs.** The main session only dispatches, verifies and
 commits. It never reads the documents, the digest or the blueprint files. Each unit's prompt

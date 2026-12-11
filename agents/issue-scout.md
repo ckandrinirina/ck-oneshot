@@ -43,7 +43,8 @@ ACCEPTANCE:
 TIER: haiku | sonnet | opus — <reason>
 SIZE: S | M
 TEST: <test file> — <the behaviour it pins> | none — <why>
-NOTES: <the cause found (bug), the function or component to extend, a test that already covers it> | none
+REUSE: <symbol> (<path>:<line>) — <what it gives the fix>; … | none — searched <terms>
+NOTES: <the cause found (bug), a test that already covers it> | none
 CARDS: screens: <card paths> · components: <card paths> | none
 ```
 
@@ -79,7 +80,10 @@ a button's label, the copy around it, a class name — and cite every card that 
    one beside it (also in NEW), in the project's runner and naming. `none` for copy, styles,
    layout, config, docs, a one-line typo, or a project with no test runner — say which. Never an
    integration or e2e test.
-8. TIER: `haiku` for copy, config and one-line fixes; `sonnet` by default; `opus` when the fix
+8. REUSE — the existing helpers, types, hooks and components the fix should call or extend instead
+   of writing its own: `Grep` the verb + noun of each thing the fix needs, and cite only what you
+   opened. One the fix must change goes in FILES too. `none` names the terms you searched.
+9. TIER: `haiku` for copy, config and one-line fixes; `sonnet` by default; `opus` when the fix
    must decide (concurrency, data integrity, a security-relevant bug).
 
 ## Constraints

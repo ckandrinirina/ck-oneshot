@@ -13,6 +13,11 @@ goal is that none of them is yours.
   Export exactly the names it imports (open it and check), with the signatures it calls.
 - Read `## Stack`'s idiom bullets: they are the current way to use each library. Code from
   memory of an older major is the most common error in a one-shot.
+- **Reuse before adding.** Before writing a helper, type, hook or component, `Grep` the source for
+  its verb + noun. One that does the job in a contract, in a unit your `needs:` names, or in code
+  the project had before an issue run → import it. Never import from any other unit's file: a peer
+  may still be writing it. One that nearly does it → extend it when it is in your `files:`, else
+  ask under `contract_requests`; never write a near-copy silently.
 
 ## While writing
 
@@ -43,6 +48,9 @@ For each file you wrote, once:
 2. Every call into a contract matches its signature: argument count, types, sync vs async.
 3. Every field read off a contract type exists on that type.
 4. The file's exports match what the entry or another unit's `needs:` expects.
+5. Every helper, type and component you added is new: `Grep` its name and a distinctive line of its
+   body. A hit you may import → delete yours and import it. The same block twice in your own files
+   → one function.
 
 ## What you never touch
 

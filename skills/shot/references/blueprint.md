@@ -41,6 +41,8 @@ orchestrator's context never holds the documents.
    - domain types / schemas (one module, e.g. `src/shared/types.ts`, `app/schemas.py`)
    - the database schema and its client, when there is one
    - every route or command signature: method, path, request and response types
+   - every helper two or more units need (date or money formatting, error mapping, pagination): builders
+     of one wave cannot see each other's files, so each would write its own
    - environment variables, in `.env.example` and a typed config module
    - UI: the route map, the layout, shared component props, the API client
    - the app entry that mounts every route or screen — written once, importing modules the
