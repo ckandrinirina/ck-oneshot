@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] — 2026-12-14
+
+### Fixed
+- **ck-shot-plan**: synced with ck-code-lite 2.5.1's plan writer — the suggestion to move to ck-code also fires at 150 tasks in all or 8 areas, not only past 40 open tasks.
+
 ## [2.3.0] — 2026-12-11
 
 ### Added
