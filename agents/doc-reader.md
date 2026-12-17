@@ -45,8 +45,7 @@ At most 40 requirements, 20 entities and 40 interfaces: past that, merge related
 so under GAPS. One line each — never paste a paragraph.
 
 Then reply with one line, nothing more:
-`DIGEST <prefix> <out> — <n> requirements · <n> gaps · <n> contradictions`. The blueprinter
-reads the file; the orchestrator never does.
+`DIGEST <prefix> <out> — <n> requirements · <n> gaps · <n> contradictions`.
 
 ## Method
 

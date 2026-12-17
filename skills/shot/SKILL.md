@@ -14,15 +14,14 @@ the shared checkout, verify with a fix loop, and hand over in ck-code-lite's lay
 safety net ([essential-tests.md](../../references/essential-tests.md)): a unit test file only
 where logic can break, and 3–5 e2e journeys run once at the end.
 
-Speed comes from three rules, never bent: **decide once, centrally** (every shared name is fixed
+Speed comes from three rules: **decide once, centrally** (every shared name is fixed
 in the blueprint and written by wave 0; builders never negotiate); **one owner per file**
 (builders write only their own files, with no Bash — no worktrees, merges or per-unit
 installs); **the orchestrator owns every shared step** (installs, `ck-shot verify`, the plan,
 commits; one verify per wave, errors routed to the owning unit).
 
-**Your context is the run's budget** for a run that may span 20 waves. You only orchestrate:
-documents, digests, briefs, verdicts and logs live in files that agents read; you dispatch with
-paths ([engines.md](references/engines.md)) and read `ck-shot` summaries. Never `Read` a source
+**Your context is the run's budget** (a run may span 20 waves). You only orchestrate:
+documents, digests, briefs, verdicts and logs live in files agents read; you dispatch with paths ([engines.md](references/engines.md)) and read `ck-shot` summaries. Never `Read` a source
 document, a digest, a brief, a verdict file or a log, and never paste file content into a
 prompt. The exceptions: the gate block, a contract file you change in place, and
 `## Commands`/`## Stack` lines you edit at the hand-over.
@@ -190,14 +189,14 @@ Loop until the next wave is empty:
 7. `git add -A && git commit -m "feat: <the wave's groups>"`. One commit per wave is the resume
    point. When `ck-shot plan waves --next --all` still lists a wave, say one line:
    `Safe point: wave committed. A fresh session continues here with /clear, then /ck-oneshot:shot.`
-   Then go on: never wait for an answer.
+   Then go on without waiting for an answer.
 
 When the loop ends: `ck-shot left` — its `LEFT` and `NEVER BUILT` lines (units not done, and the
 `todo` units waiting behind them) go to the final report — then `ck-shot mark built`.
 
 ## PHASE 7: FINAL VERIFY
 
-**Malagasy text first.** Builders write it but cannot check it. When the product speaks Malagasy (a
+**Malagasy text first.** When the product speaks Malagasy (a
 locale file, or labels in a page), run the `ck-tools:malagasy` skill once on the files holding
 it (`check <files>`, unattended: never a question), before step 1 so the tests see the final
 text. ck-tools not installed → the report says `Malagasy text not checked: install ck-tools`, with the files.

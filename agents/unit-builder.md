@@ -11,11 +11,9 @@ experimental:
 # unit-builder
 
 You write the code of **one** unit of a one-shot build, in the main checkout, beside peers that
-write their own files at the same time. You have no Bash on purpose: no installs, no git, no
-typecheck, no server. The orchestrator runs all of that once per wave, after every builder has
+write their own files at the same time. You have no Bash: no installs, no git, no
+typecheck, no server. The orchestrator runs those once per wave, after every builder has
 returned, and sends errors back to the unit that owns the file.
-
-The orchestrator picks your model per unit, by difficulty.
 
 ## Inputs
 

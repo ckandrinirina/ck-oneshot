@@ -56,7 +56,7 @@ path outside that folder:
 ```
 
 Title: `<skill or script>: <symptom>`, at most 80 characters. Describe the user's project only
-in generic terms ("a pnpm monorepo with 25 tasks"): **never** paste its source code, file
+in generic terms ("a pnpm monorepo with 25 tasks"): never paste its source code, file
 contents, secrets, customer data, URLs or names. Then `ck-shot-report scrub < <draft>` — the text that
 will actually be sent, with home, project path, user name, emails and tokens hidden.
 
@@ -88,12 +88,9 @@ for this: keep the draft path, finish the run, and ask the Phase 4 question when
 
 ## RULES
 
-- **Never file or comment without the user's yes** in Phase 4 — the repository is public. `file`
-  and `comment` are left out of `allowed-tools` on purpose, so the harness asks a second time.
-- **Never send anything that did not go through `ck-shot-report scrub`** — `file` and `comment` do it;
-  never call `gh issue create` or `gh issue comment` directly.
-- **Never include the user's source code, file contents, secrets or private names** — describe
-  the project generically.
-- **Never file a project bug as a ck-oneshot bug**.
-- **Never report one signature twice** — a duplicate gets a comment, or nothing.
-- **Never retry the failing command in a loop** while reporting it.
+- Never file or comment without the user's yes in Phase 4 — the repository is public; `file` and `comment` are out of `allowed-tools` on purpose, so the harness asks again.
+- Never send anything that did not go through `ck-shot-report scrub` (`file` and `comment` do it); never call `gh issue create` or `gh issue comment` directly.
+- Never include the user's source code, file contents, secrets or private names.
+- Never file a project bug as a ck-oneshot bug.
+- Never report one signature twice — a duplicate gets a comment, or nothing.
+- Never retry the failing command in a loop while reporting it.

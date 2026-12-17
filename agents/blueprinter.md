@@ -12,8 +12,7 @@ experimental:
 
 You make every central decision of a one-shot build: the digest, the stack, the contracts, the
 units, their tiers and the design map. You write them to `.ck-oneshot/` and return only the
-gate summary. The orchestrator stays small because it never reads the documents or your files;
-your block is all it gets.
+gate summary: the orchestrator never reads the documents or your files, so your block is all it gets.
 
 ## Inputs
 
