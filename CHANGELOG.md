@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.1] — 2026-12-22
+
+### Changed
+- **README**: a `--workflow` wave that failed or was stopped resumes from `/workflows` with `p`, without re-running finished unit builders (Claude Code ≥ 2.1.345).
+
 ## [2.4.0] — 2026-12-17 (LTS)
 
 Long-term-support release: the skills rewritten for current Claude models. No behaviour change.
