@@ -135,7 +135,8 @@ Effort never goes above `high`, and Fable is never dispatched without your yes (
 **Engines.** The default is one message of subagents per wave. `--workflow` runs each wave as
 the plugin's `shot-wave` dynamic workflow — schema-checked verdicts, scripted retry one tier
 up, resumable — and is offered at 20 units or more (below that `--workflow` is ignored with one hint
-line).
+line). A wave workflow that failed or that you stopped resumes from `/workflows` with `p`: the
+unit builders that had finished do not run again (Claude Code ≥ 2.1.345).
 
 ## After the run
 
