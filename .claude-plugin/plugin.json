@@ -3,7 +3,7 @@
   "name": "ck-oneshot",
   "displayName": "CK Oneshot",
   "description": "Build a whole new project in one run from whatever documents exist — spec, PRD, architecture, API description or a short idea. Digests the docs with parallel readers, fixes every shared contract in one blueprint, asks once, then builds in wide waves of subagents with a model chosen per unit, verifies install, typecheck, build, lint and boot with a fix loop, and hands over in ck-code-lite's layout for adjustments. Also fixes a batch of issues in an existing project the same way: parallel triage, one question, waves of fixes, verified against a baseline of the project's own tests.",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "author": {
     "name": "ckandrinirina",
     "email": "ckandrinirina@gmail.com"
@@ -44,6 +44,12 @@
       "title": "Compaction ceiling (thousand tokens)",
       "description": "Compact at the next turn end once the context passes this many thousand tokens (80 at least). From 80 % of it, compact only at a good moment; below that, never.",
       "default": "500"
+    },
+    "chat_titles": {
+      "type": "boolean",
+      "title": "Chat names",
+      "description": "Name the chat after the one-shot or issue run it works on. A name you typed yourself is kept.",
+      "default": true
     },
     "update_check": {
       "type": "boolean",
