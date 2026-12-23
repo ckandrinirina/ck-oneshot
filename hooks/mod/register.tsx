@@ -6,6 +6,7 @@
 //   cost guard         caps effort at high, gates Fable on the user, cheap default subagent model
 //   attribution.text   no AI attribution in a one-shot run's commits
 //   update check       a row and one toast when the marketplace serves a newer version
+//   chat title         names the chat after its run (title.ts, chat.ts)
 //   session.compact    compacts at a good moment, and says what any compaction keeps (compact.ts)
 //
 // Pure rules live in logic.ts. `$` never leaves this file.
@@ -25,6 +26,7 @@ import {
   withKeep,
 } from "./compact";
 import type { CompactConfig } from "./compact";
+import { registerTitle } from "./title";
 import { registerUpdateCheck, startUpdateCheck } from "./update";
 import {
   COMPACT_INSTRUCTIONS,
@@ -39,6 +41,7 @@ import {
 
 let costGuardOn = true;
 let updateOn = true;
+let titlesOn = true;
 let compactOn = true;
 let compactAt = parseCompactAt(undefined);
 // Builders and fixers dispatched from the main loop since the last compaction. Not reset per
@@ -113,9 +116,11 @@ async function afterTurn(
 export const register: Register = (on, options) => {
   costGuardOn = options.cost_guard !== false;
   updateOn = options.update_check !== false;
+  titlesOn = options.chat_titles !== false;
   compactOn = options.compact_after_waves !== false;
   compactAt = parseCompactAt(options.compact_at);
   registerUpdateCheck(on);
+  registerTitle(on, { plugin: "ck-oneshot", isOn: () => titlesOn });
 
   on("session.start", async ($, e, next) => {
     await startUpdateCheck($, updateOn);
