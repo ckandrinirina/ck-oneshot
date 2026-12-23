@@ -173,7 +173,7 @@ works from the first change.
 
 ## Settings
 
-`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on), `compact_at` (`500`, thousands of tokens) and `update_check` (on).
+`/plugin` → ck-oneshot → configure: `cost_guard` (on), `compact_after_waves` (on), `compact_at` (`500`, thousands of tokens), `chat_titles` (on: names the chat after its run, `One-shot · A recipe app` or `Issues · #12, #15`, and keeps a name you typed) and `update_check` (on).
 
 ## Compatibility
 
