@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] — 2026-12-23
+
+### Added
+- **chat names**: a run's chat is named after it, in the desktop sidebar and the terminal — `One-shot · A recipe app`, `Issues · #12, #15` — instead of a guess from its first words. No tokens; a name you typed is kept. The `chat_titles` setting turns it off.
+
 ## [2.4.1] — 2026-12-22
 
 ### Changed
